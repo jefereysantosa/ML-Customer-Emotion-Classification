@@ -1,0 +1,175 @@
+schema_version: 1
+
+project:
+  name: customer-emotion-classification
+  group: 8
+  seed: 42
+  python_version: "3.12"
+
+dataset:
+  name: PRDECT-ID
+  version: 1
+  source_url: https://data.mendeley.com/datasets/574v66hf2v/1
+  raw_path: data/raw/PRDECT-ID Dataset.csv
+  expected_rows: 5400
+  text_column: Customer Review
+  target_column: Emotion
+  group_column: Product Name
+  rating_column: Customer Rating
+  metadata_columns:
+    - Category
+    - Location
+    - Price
+    - Overall Rating
+    - Number Sold
+    - Total Review
+  unused_label_column: Sentiment
+  labels:
+    - Happy
+    - Love
+    - Anger
+    - Fear
+    - Sadness
+
+preprocessing:
+  common:
+    unicode_form: NFKC
+    collapse_whitespace: true
+    preserve_negation: true
+    preserve_punctuation: true
+    remove_stopwords: false
+    stemming: false
+  variants:
+    minimal:
+      lowercase: false
+    case_folded:
+      lowercase: true
+
+deduplication:
+  normalization:
+    - casefold
+    - collapse_whitespace
+  full_rows: keep_first
+  identical_text_same_label: merge
+  identical_text_conflicting_label: move_to_ambiguous
+  expected_conflict_groups: 27
+  ambiguous_output_path: data/interim/ambiguous_reviews.csv
+
+validation:
+  primary:
+    method: StratifiedKFold
+    n_splits: 5
+    shuffle: true
+    random_state: 42
+  inner_tuning:
+    method: StratifiedKFold
+    n_splits: 3
+    shuffle: true
+    random_state: 42
+  conditional_group:
+    enabled: false
+    group_column: Product Name
+    method: StratifiedGroupKFold
+    fallback_method: GroupKFold
+    n_splits: 5
+    macro_f1_threshold: null
+    require_serious_confusion_review: true
+
+features:
+  type: TfidfVectorizer
+  fixed:
+    ngram_range: [1, 2]
+    lowercase: false
+  search:
+    min_df: [1, 2, 5]
+    max_df: [0.95, 1.0]
+    max_features: [null, 20000]
+    sublinear_tf: [false, true]
+
+models:
+  majority_class:
+    kind: DummyClassifier
+    fixed:
+      strategy: most_frequent
+  rating_only:
+    kind: LogisticRegression
+    input_columns: [Customer Rating]
+    fixed:
+      solver: lbfgs
+      max_iter: 2000
+      random_state: 42
+  multinomial_naive_bayes:
+    kind: MultinomialNB
+    search:
+      alpha: [0.1, 0.5, 1.0]
+  logistic_regression:
+    kind: LogisticRegression
+    fixed:
+      solver: lbfgs
+      max_iter: 2000
+      random_state: 42
+    search:
+      C: [0.1, 1.0, 10.0]
+      class_weight: [null, balanced]
+  linear_svm:
+    kind: LinearSVC
+    fixed:
+      random_state: 42
+    search:
+      C: [0.1, 1.0, 10.0]
+      class_weight: [null, balanced]
+
+evaluation:
+  selection_metric: macro_f1
+  additional_metrics:
+    - accuracy
+    - balanced_accuracy
+    - log_loss
+  diagnostics:
+    - precision_per_class
+    - recall_per_class
+    - confusion_matrix
+    - calibration_curve
+  error_pairs:
+    - [Happy, Love]
+    - [Fear, Sadness]
+  ablation_variants:
+    - raw
+    - deduplicated
+    - without_ambiguous
+  bootstrap:
+    n_resamples: 1000
+    confidence_level: 0.95
+    random_state: 42
+  calibration:
+    enabled: true
+    method: sigmoid
+    cv: 3
+    review_threshold: null
+
+mlflow:
+  tracking_uri: ./mlruns
+  experiment_name: customer-emotion-classification
+  registered_model_name: customer-emotion-classifier
+  initial_stage: development
+  stages:
+    - development
+    - staging
+    - production
+    - archived
+
+application:
+  framework: streamlit
+  entrypoint: app/streamlit_app.py
+  model_directory: artifacts/models/final
+  batch_input:
+    required_column: Customer Review
+    optional_columns: [Product Name, Customer Rating]
+
+monitoring:
+  reference_dataset: data/processed/deduplicated.csv
+  features:
+    - text_length
+    - unknown_characters
+    - prediction_distribution
+  drift_thresholds: null

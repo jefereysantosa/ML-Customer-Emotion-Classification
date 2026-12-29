@@ -1,0 +1,52 @@
+# Byte-compiled / cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Packaging / environments
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Data: keep the directory structure, not the contents
+data/raw/*
+!data/raw/.gitkeep
+data/interim/*
+!data/interim/.gitkeep
+data/processed/*
+!data/processed/.gitkeep
+data/external/*
+!data/external/.gitkeep
+
+# Generated experiment and deployment artifacts
+artifacts/audit/*
+!artifacts/audit/.gitkeep
+artifacts/data/*
+!artifacts/data/.gitkeep
+artifacts/evaluation/*
+!artifacts/evaluation/.gitkeep
+artifacts/models/*
+!artifacts/models/.gitkeep
+artifacts/monitoring/*
+!artifacts/monitoring/.gitkeep
+mlruns/
+mlartifacts/
+
+# Notebook checkpoints
+.ipynb_checkpoints/

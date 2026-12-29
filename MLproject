@@ -1,0 +1,31 @@
+name: customer-emotion-classification
+
+python_env: python_env.yaml
+
+entry_points:
+  audit:
+    command: python scripts/run_audit.py --config configs/config.yaml
+  prepare:
+    command: python scripts/prepare_data.py --config configs/config.yaml
+  train:
+    parameters:
+      config:
+        type: string
+        default: configs/config.yaml
+    command: python scripts/train.py --config {config}
+  evaluate:
+    parameters:
+      config:
+        type: string
+        default: configs/config.yaml
+    command: python scripts/evaluate.py --config {config}
+  register:
+    parameters:
+      run_id:
+        type: string
+    command: python scripts/register_model.py --config configs/config.yaml --run-id {run_id}
+  monitor:
+    parameters:
+      input_path:
+        type: string
+    command: python scripts/monitor_drift.py --config configs/config.yaml --input-path {input_path}
