@@ -8,6 +8,7 @@ from customer_emotion.constants import TARGET_COLUMN, TEXT_COLUMN
 from customer_emotion.data.clean import (
     add_normalized_review,
     build_conflict_audit,
+    extract_ambiguous_reviews,
     merge_consistent_normalized_reviews,
     reduce_exact_duplicates,
 )
@@ -70,4 +71,62 @@ def write_raw_and_deduplicated(
     output_path.mkdir(parents=True, exist_ok=True)
     frame.to_csv(output_path / "raw.csv", index=False)
     result.deduplicated.to_csv(output_path / "deduplicated.csv", index=False)
+    return result
+
+
+@dataclass(frozen=True)
+class WithoutAmbiguousResult:
+    without_ambiguous: pd.DataFrame
+    ambiguous: pd.DataFrame
+    report: dict[str, Any]
+
+
+def remove_ambiguous_reviews(
+    frame: pd.DataFrame,
+    normalized_column: str = "normalized_review",
+    label_column: str = TARGET_COLUMN,
+) -> WithoutAmbiguousResult:
+    conflict_report = build_conflict_audit(frame, normalized_column, label_column)
+    ambiguous = extract_ambiguous_reviews(frame, normalized_column, label_column)
+    removed_positions = {
+        int(position) for position in ambiguous["source_row_position"]
+    }
+    retained_positions = [
+        position for position in range(len(frame)) if position not in removed_positions
+    ]
+    without_ambiguous = frame.iloc[retained_positions].copy()
+    output_conflicts = build_conflict_audit(
+        without_ambiguous,
+        normalized_column,
+        label_column,
+    )
+    reconciliation_passed = (
+        len(frame) == len(without_ambiguous) + len(ambiguous)
+        and output_conflicts["conflict_group_count"] == 0
+    )
+    report = {
+        "input_row_count": len(frame),
+        "ambiguous_group_count": conflict_report["conflict_group_count"],
+        "removed_row_count": len(ambiguous),
+        "output_row_count": len(without_ambiguous),
+        "output_conflict_group_count": output_conflicts["conflict_group_count"],
+        "source_position_scope": "deduplicated_input_row_positions",
+        "reconciliation_passed": reconciliation_passed,
+    }
+    return WithoutAmbiguousResult(without_ambiguous, ambiguous, report)
+
+
+def write_without_ambiguous(
+    frame: pd.DataFrame,
+    output_dir: str | Path,
+    normalized_column: str = "normalized_review",
+    label_column: str = TARGET_COLUMN,
+) -> WithoutAmbiguousResult:
+    result = remove_ambiguous_reviews(frame, normalized_column, label_column)
+    output_path = Path(output_dir)
+    output_path.mkdir(parents=True, exist_ok=True)
+    result.without_ambiguous.to_csv(
+        output_path / "without_ambiguous.csv",
+        index=False,
+    )
     return result
