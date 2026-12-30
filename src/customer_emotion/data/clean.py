@@ -3,7 +3,7 @@ from typing import Any
 
 import pandas as pd
 
-from customer_emotion.constants import TEXT_COLUMN
+from customer_emotion.constants import TARGET_COLUMN, TEXT_COLUMN
 from customer_emotion.preprocessing.text import normalize_for_deduplication
 
 
@@ -31,6 +31,90 @@ def add_normalized_review(
     result = frame.copy()
     result[normalized_column] = pd.array(normalized_values, dtype="string")
     return result
+
+
+def find_consistent_normalized_groups(
+    frame: pd.DataFrame,
+    normalized_column: str = "normalized_review",
+    label_column: str = TARGET_COLUMN,
+) -> pd.DataFrame:
+    columns = [
+        "normalized_group_id",
+        "normalized_review",
+        "label",
+        "group_size",
+        "row_position",
+    ]
+    missing_columns = sorted({normalized_column, label_column} - set(frame.columns))
+    if missing_columns:
+        raise ValueError(f"Kolom pengelompokan tidak ditemukan: {missing_columns}")
+
+    working = frame.reset_index(drop=True)
+    candidates = working.loc[working[normalized_column].notna()]
+    grouped = candidates.groupby(normalized_column, dropna=False, sort=False)
+    consistent_groups = []
+    for normalized_review, positions in grouped.groups.items():
+        positions = sorted(int(position) for position in positions)
+        if len(positions) < 2:
+            continue
+        labels = working.loc[positions, label_column]
+        if labels.isna().any() or labels.nunique(dropna=False) != 1:
+            continue
+        consistent_groups.append((normalized_review, labels.iloc[0], positions))
+    consistent_groups.sort(key=lambda group: group[2][0])
+
+    records = []
+    for group_number, (normalized_review, label, positions) in enumerate(
+        consistent_groups,
+        start=1,
+    ):
+        for position in positions:
+            records.append(
+                {
+                    "normalized_group_id": f"NG{group_number:04d}",
+                    "normalized_review": normalized_review,
+                    "label": label,
+                    "group_size": len(positions),
+                    "row_position": position,
+                }
+            )
+    return pd.DataFrame(records, columns=columns)
+
+
+def build_consistent_normalized_audit(
+    frame: pd.DataFrame,
+    normalized_column: str = "normalized_review",
+    label_column: str = TARGET_COLUMN,
+) -> dict[str, Any]:
+    duplicate_groups = find_consistent_normalized_groups(
+        frame,
+        normalized_column,
+        label_column,
+    )
+    groups = [
+        {
+            "normalized_group_id": str(group_id),
+            "normalized_review": str(group_rows["normalized_review"].iloc[0]),
+            "label": str(group_rows["label"].iloc[0]),
+            "group_size": int(group_rows["group_size"].iloc[0]),
+            "row_positions": [int(position) for position in group_rows["row_position"]],
+        }
+        for group_id, group_rows in duplicate_groups.groupby(
+            "normalized_group_id",
+            sort=False,
+        )
+    ]
+    normalized = frame[normalized_column]
+    return {
+        "normalized_row_count": int(normalized.notna().sum()),
+        "unique_normalized_review_count": int(normalized.nunique(dropna=True)),
+        "null_normalized_count": int(normalized.isna().sum()),
+        "blank_normalized_count": int(normalized.eq("").sum()),
+        "consistent_group_count": len(groups),
+        "consistent_duplicate_row_count": len(duplicate_groups),
+        "redundant_row_count": sum(group["group_size"] - 1 for group in groups),
+        "groups": groups,
+    }
 
 
 def find_exact_duplicate_groups(frame: pd.DataFrame) -> pd.DataFrame:
