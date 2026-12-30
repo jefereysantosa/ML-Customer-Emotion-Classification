@@ -33,6 +33,103 @@ data/raw/PRDECT-ID Dataset.csv
 
 Audit awal harus mencatat nama berkas, ukuran, hash SHA-256, waktu unduh, jumlah baris, dan nama kolom. Proposal menetapkan ekspektasi 5.400 observasi dan 11 atribut; perbedaan harus dilaporkan dan diselesaikan sebelum pelatihan.
 
+## Menjalankan audit dan preprocessing
+
+Siapkan environment dan letakkan CSV resmi sesuai bagian sebelumnya. Semua perintah berikut dijalankan dari root proyek.
+
+### CLI langsung
+
+```bash
+python scripts/run_audit.py --config configs/config.yaml
+python scripts/prepare_data.py --config configs/config.yaml
+```
+
+`run_audit.py` memvalidasi sumber dan skema lalu membuat laporan audit. `prepare_data.py` membentuk varian data setelah expected conflict count dan 17 integrity checks lulus.
+
+### MLflow Projects
+
+```bash
+mlflow run . -e audit --env-manager local -P config=configs/config.yaml
+mlflow run . -e prepare --env-manager local -P config=configs/config.yaml
+```
+
+Tracking menggunakan `sqlite:///mlflow.db` secara default. `MLFLOW_TRACKING_URI` dapat diubah melalui environment atau `.env`. Run MLflow dan database lokal tidak disimpan ke Git.
+
+### Notebook audit dan EDA
+
+Buka `notebooks/01_data_audit_eda.ipynb` pada editor yang mendukung Jupyter dan jalankan seluruh sel dari awal. Notebook dapat menemukan root proyek ketika dijalankan dari root maupun folder `notebooks`. Notebook memakai fungsi dari `src/` dan menambahkan visualisasi, hasil deduplikasi, konflik, serta perbandingan distribusi varian.
+
+### Konfigurasi lokasi keluaran
+
+| Konfigurasi | Default |
+|---|---|
+| `audit.output_dir` | `artifacts/audit` |
+| `preprocessing.processed_output_dir` | `data/processed` |
+| `preprocessing.provenance_output_dir` | `data/interim/provenance` |
+| `deduplication.ambiguous_output_path` | `data/interim/ambiguous_reviews.csv` |
+| `mlflow.tracking_uri` | `sqlite:///mlflow.db` |
+
+### Artefak audit
+
+`run_audit.py` menghasilkan:
+
+```text
+artifacts/audit/
+├── audit_report.json
+├── structural_audit.csv
+├── numeric_range_audit.csv
+├── emotion_distribution.csv
+├── metadata_distribution.csv
+├── rating_emotion_summary.csv
+├── rating_emotion_distribution.csv
+├── review_length_summary.csv
+├── token_ngram_frequency.csv
+├── text_character_frequencies.csv
+├── slang_candidates.csv
+├── short_review_examples.csv
+└── exact_duplicate_groups.csv
+```
+
+Notebook menambahkan:
+
+```text
+artifacts/audit/
+├── deduplication_summary.csv
+├── conflict_group_summary.csv
+├── emotion_variant_distribution.csv
+└── figures/
+    ├── emotion_distribution.png
+    ├── metadata_distribution.png
+    ├── rating_emotion_boxplot.png
+    ├── review_length_distributions.png
+    ├── top_unigrams.png
+    └── emotion_distribution_by_variant.png
+```
+
+### Varian data, provenance, dan manifest
+
+```text
+data/processed/
+├── raw.csv
+├── deduplicated.csv
+├── without_ambiguous.csv
+├── preprocessing_report.json
+└── variant_manifest.json
+
+data/interim/
+├── ambiguous_reviews.csv
+├── ambiguous_summary.json
+└── provenance/
+    ├── exact_duplicate_provenance.csv
+    └── normalized_merge_provenance.csv
+```
+
+`raw.csv` adalah data awal tervalidasi untuk ablasi. `deduplicated.csv` telah melalui exact dan normalized deduplication serta memuat `normalized_review`. `without_ambiguous.csv` tidak memiliki konflik label tersisa.
+
+`variant_manifest.json` menjadi acuan dimensi, distribusi emosi, aturan pembersihan, dan SHA-256 setiap varian. Posisi pada exact provenance mengacu ke input mentah, normalized provenance mengacu ke data setelah exact deduplication, dan posisi himpunan ambigu mengacu ke input deduplicated.
+
+Seluruh CSV, JSON hasil, PNG, provenance, dan database MLflow adalah keluaran lokal yang di-ignore Git.
+
 ## Kontrak kolom
 
 | Kolom | Penggunaan |

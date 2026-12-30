@@ -89,17 +89,33 @@ Salin `.env.example` menjadi `.env` bila perlu mengubah MLflow Tracking URI loka
 3. Periksa atribusi, lisensi CC BY 4.0, dan 11 nama kolom berdasarkan [panduan dataset](docs/DATASET.md).
 4. Jangan mengunggah CSV mentah atau data hasil pembersihan ke Git.
 
-## Alur eksekusi target
+## Menjalankan audit dan preprocessing
 
-Entry point berikut disiapkan untuk diimplementasikan per tahap:
+Audit dan preprocessing dapat dijalankan langsung dengan CLI:
 
 ```bash
-mlflow run . -e audit --env-manager local
-mlflow run . -e prepare --env-manager local
-mlflow run . -e train
-mlflow run . -e evaluate
-mlflow run . -e register -P run_id=RUN_ID
-mlflow run . -e monitor -P input_path=data/external/new_reviews.csv
+python scripts/run_audit.py --config configs/config.yaml
+python scripts/prepare_data.py --config configs/config.yaml
+```
+
+Atau melalui MLflow Projects dengan environment lokal yang sudah disiapkan:
+
+```bash
+mlflow run . -e audit --env-manager local -P config=configs/config.yaml
+mlflow run . -e prepare --env-manager local -P config=configs/config.yaml
+```
+
+Audit menghasilkan JSON, CSV, dan visualisasi melalui `notebooks/01_data_audit_eda.ipynb`. Preprocessing menghasilkan tiga varian data, himpunan ambigu, provenance, processing report, dan manifest hash. Daftar lengkap lokasi keluaran tersedia di [panduan dataset](docs/DATASET.md#menjalankan-audit-dan-preprocessing).
+
+MLflow Tracking menggunakan SQLite `sqlite:///mlflow.db` secara default. Database dan seluruh data/artefak lokal di-ignore Git.
+
+Entry point berikut disediakan untuk tahap modeling dan penerapan berikutnya:
+
+```bash
+mlflow run . -e train --env-manager local
+mlflow run . -e evaluate --env-manager local
+mlflow run . -e register --env-manager local -P run_id=RUN_ID
+mlflow run . -e monitor --env-manager local -P input_path=data/external/new_reviews.csv
 ```
 
 Setelah model final dikemas di `artifacts/models/final/`, aplikasi dijalankan dengan:
