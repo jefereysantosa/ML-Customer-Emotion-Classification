@@ -1,4 +1,6 @@
+import json
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -214,6 +216,72 @@ def build_conflict_audit(
         ),
         "groups": groups,
     }
+
+
+def extract_ambiguous_reviews(
+    frame: pd.DataFrame,
+    normalized_column: str = "normalized_review",
+    label_column: str = TARGET_COLUMN,
+) -> pd.DataFrame:
+    export_columns = {
+        "conflict_group_id",
+        "source_row_position",
+        "conflict_group_size",
+        "conflict_label_count",
+    }
+    existing_columns = sorted(export_columns & set(frame.columns))
+    if existing_columns:
+        raise ValueError(f"Kolom metadata ekspor sudah ada: {existing_columns}")
+
+    conflict_rows = find_conflicting_normalized_groups(
+        frame,
+        normalized_column,
+        label_column,
+    )
+    positions = [int(position) for position in conflict_rows["row_position"]]
+    ambiguous = frame.iloc[positions].copy()
+    ambiguous.insert(
+        0,
+        "conflict_label_count",
+        conflict_rows["label_count"].to_numpy(),
+    )
+    ambiguous.insert(
+        0,
+        "conflict_group_size",
+        conflict_rows["group_size"].to_numpy(),
+    )
+    ambiguous.insert(0, "source_row_position", positions)
+    ambiguous.insert(
+        0,
+        "conflict_group_id",
+        conflict_rows["conflict_group_id"].to_numpy(),
+    )
+    return ambiguous
+
+
+@dataclass(frozen=True)
+class AmbiguousReviewResult:
+    reviews: pd.DataFrame
+    report: dict[str, Any]
+
+
+def write_ambiguous_reviews(
+    frame: pd.DataFrame,
+    output_dir: str | Path,
+    normalized_column: str = "normalized_review",
+    label_column: str = TARGET_COLUMN,
+) -> AmbiguousReviewResult:
+    output_path = Path(output_dir)
+    output_path.mkdir(parents=True, exist_ok=True)
+    ambiguous = extract_ambiguous_reviews(frame, normalized_column, label_column)
+    report = build_conflict_audit(frame, normalized_column, label_column)
+    ambiguous.to_csv(output_path / "ambiguous_reviews.csv", index=False)
+    payload = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
+    (output_path / "ambiguous_summary.json").write_text(
+        f"{payload}\n",
+        encoding="utf-8",
+    )
+    return AmbiguousReviewResult(ambiguous, report)
 
 
 @dataclass(frozen=True)
