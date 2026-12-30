@@ -18,6 +18,7 @@ from customer_emotion.constants import (
 )
 from customer_emotion.data.text_audit import (
     build_review_length_audit,
+    build_slang_short_review_audit,
     build_text_style_audit,
     build_token_frequency_audit,
 )
@@ -304,6 +305,7 @@ def build_audit_report(
             token_top_n,
         ),
         "text_style": build_text_style_audit(frame, text_column, text_style_top_n),
+        "slang_short_reviews": build_slang_short_review_audit(frame, text_column),
     }
     if file_metadata is not None:
         report["source_file"] = file_metadata
@@ -355,6 +357,12 @@ def write_audit_report(report: dict[str, Any], output_dir: str | Path) -> None:
         {"group": "punctuation", **character_report}
         for character_report in text_style["punctuation"]["frequencies"]
     ]
+    slang_short = report["slang_short_reviews"]
+    slang_rows = [
+        {**candidate, "reasons": ";".join(candidate["reasons"])}
+        for candidate in slang_short["slang"]["candidates"]
+    ]
+    short_rows = slang_short["short_reviews"]["examples"]
     association = report["rating_emotion_association"]
     rating_summary_rows = [
         {
@@ -425,6 +433,34 @@ def write_audit_report(report: dict[str, Any], output_dir: str | Path) -> None:
         ],
     ).to_csv(
         output_path / "text_character_frequencies.csv",
+        index=False,
+        lineterminator="\n",
+    )
+    pd.DataFrame(
+        slang_rows,
+        columns=[
+            "token",
+            "count",
+            "document_frequency",
+            "document_frequency_percentage",
+            "reasons",
+        ],
+    ).to_csv(
+        output_path / "slang_candidates.csv",
+        index=False,
+        lineterminator="\n",
+    )
+    pd.DataFrame(
+        short_rows,
+        columns=[
+            "row_position",
+            "review",
+            "character_count",
+            "word_count",
+            "token_count",
+        ],
+    ).to_csv(
+        output_path / "short_review_examples.csv",
         index=False,
         lineterminator="\n",
     )

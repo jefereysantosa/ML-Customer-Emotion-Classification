@@ -9,6 +9,8 @@ import pandas as pd
 from customer_emotion.constants import TEXT_COLUMN
 
 _TOKEN_PATTERN = re.compile(r"\w+", re.UNICODE)
+_ELONGATED_PATTERN = re.compile(r"([^\W\d_])\1{2,}", re.UNICODE)
+_LAUGHTER_PATTERN = re.compile(r"(?:(?:wk){2,}|(?:ha){2,}|(?:he){2,}|(?:hi){2,})")
 
 
 def _summarize_lengths(lengths: pd.Series) -> dict[str, int | float | None]:
@@ -279,5 +281,156 @@ def build_text_style_audit(
                 punctuation_documents,
                 top_n,
             ),
+        },
+    }
+
+
+def _slang_candidate_reasons(token: str, configured_terms: set[str]) -> list[str]:
+    reasons = []
+    if token in configured_terms:
+        reasons.append("configured_slang")
+    if _ELONGATED_PATTERN.search(token):
+        reasons.append("elongated_repetition")
+    if any(character.isalpha() for character in token) and any(
+        character.isdigit() for character in token
+    ):
+        reasons.append("contains_digits")
+    letters = [character for character in token if character.isalpha()]
+    if letters and not any(vowel in letters for vowel in "aiueo"):
+        reasons.append("no_vowel")
+    if _LAUGHTER_PATTERN.fullmatch(token):
+        reasons.append("laughter")
+    return reasons
+
+
+def build_slang_short_review_audit(
+    frame: pd.DataFrame,
+    text_column: str = TEXT_COLUMN,
+    slang_terms: Iterable[str] = (),
+    short_word_threshold: int = 2,
+    short_character_threshold: int = 10,
+    top_n: int = 50,
+    example_limit: int = 20,
+) -> dict[str, Any]:
+    if text_column not in frame.columns:
+        raise ValueError(f"Kolom teks tidak ditemukan: {text_column}")
+    if top_n < 1:
+        raise ValueError("top_n harus lebih besar dari nol.")
+    if short_word_threshold < 0:
+        raise ValueError("Ambang kata tidak boleh negatif.")
+    if short_character_threshold < 0:
+        raise ValueError("Ambang karakter tidak boleh negatif.")
+    if example_limit < 0:
+        raise ValueError("Batas contoh tidak boleh negatif.")
+
+    reviews = frame[text_column]
+    string_mask = reviews.map(lambda value: isinstance(value, str))
+    valid_mask = reviews.map(lambda value: isinstance(value, str) and bool(value.strip()))
+    valid_reviews = reviews[valid_mask]
+    configured_terms = {term.strip().casefold() for term in slang_terms if term.strip()}
+    candidate_counts: Counter = Counter()
+    candidate_documents: Counter = Counter()
+    candidate_reasons: dict[str, set[str]] = {}
+    reviews_with_candidate_count = 0
+    short_review_count = 0
+    short_by_word_count = 0
+    short_by_character_count = 0
+    empty_after_tokenization_count = 0
+    short_examples = []
+
+    for row_position, review in enumerate(reviews):
+        if not isinstance(review, str) or not review.strip():
+            continue
+        tokens = [token.casefold() for token in _TOKEN_PATTERN.findall(review)]
+        review_candidates = set()
+        for token in tokens:
+            reasons = _slang_candidate_reasons(token, configured_terms)
+            if reasons:
+                candidate_counts[token] += 1
+                candidate_reasons.setdefault(token, set()).update(reasons)
+                review_candidates.add(token)
+        candidate_documents.update(review_candidates)
+        reviews_with_candidate_count += int(bool(review_candidates))
+
+        character_count = len(review)
+        word_count = len(review.split())
+        token_count = len(tokens)
+        empty_after_tokenization_count += int(token_count == 0)
+        short_by_word = word_count <= short_word_threshold
+        short_by_character = character_count <= short_character_threshold
+        short_by_word_count += int(short_by_word)
+        short_by_character_count += int(short_by_character)
+        if short_by_word or short_by_character:
+            short_review_count += 1
+            short_examples.append(
+                {
+                    "row_position": row_position,
+                    "review": review,
+                    "character_count": character_count,
+                    "word_count": word_count,
+                    "token_count": token_count,
+                }
+            )
+
+    valid_review_count = len(valid_reviews)
+    ranked_candidates = sorted(
+        candidate_counts.items(),
+        key=lambda item: (-item[1], item[0]),
+    )[:top_n]
+    candidates = [
+        {
+            "token": token,
+            "count": int(count),
+            "document_frequency": int(candidate_documents[token]),
+            "document_frequency_percentage": (
+                float(candidate_documents[token] / valid_review_count * 100)
+                if valid_review_count
+                else 0.0
+            ),
+            "reasons": sorted(candidate_reasons[token]),
+        }
+        for token, count in ranked_candidates
+    ]
+    short_examples.sort(
+        key=lambda example: (
+            example["word_count"],
+            example["character_count"],
+            example["row_position"],
+        )
+    )
+    return {
+        "row_count": len(frame),
+        "valid_review_count": valid_review_count,
+        "null_review_count": int(reviews.isna().sum()),
+        "blank_string_count": int((string_mask & ~valid_mask).sum()),
+        "non_string_count": int((reviews.notna() & ~string_mask).sum()),
+        "slang": {
+            "candidate_only": True,
+            "configured_terms": sorted(configured_terms),
+            "top_n": top_n,
+            "candidate_occurrence_count": int(sum(candidate_counts.values())),
+            "unique_candidate_count": len(candidate_counts),
+            "reviews_with_candidate_count": reviews_with_candidate_count,
+            "reviews_with_candidate_percentage": (
+                float(reviews_with_candidate_count / valid_review_count * 100)
+                if valid_review_count
+                else 0.0
+            ),
+            "candidates": candidates,
+        },
+        "short_reviews": {
+            "word_threshold": short_word_threshold,
+            "character_threshold": short_character_threshold,
+            "example_limit": example_limit,
+            "short_review_count": short_review_count,
+            "short_review_percentage": (
+                float(short_review_count / valid_review_count * 100)
+                if valid_review_count
+                else 0.0
+            ),
+            "short_by_word_count": short_by_word_count,
+            "short_by_character_count": short_by_character_count,
+            "empty_after_tokenization_count": empty_after_tokenization_count,
+            "examples": short_examples[:example_limit],
         },
     }
