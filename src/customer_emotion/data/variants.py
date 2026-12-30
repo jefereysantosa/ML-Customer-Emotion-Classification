@@ -15,6 +15,7 @@ from customer_emotion.data.clean import (
     add_normalized_review,
     build_conflict_audit,
     extract_ambiguous_reviews,
+    find_consistent_normalized_groups,
     merge_consistent_normalized_reviews,
     reduce_exact_duplicates,
 )
@@ -156,6 +157,18 @@ def validate_processing_integrity(
     ambiguous_positions = [
         int(position) for position in without_ambiguous.ambiguous["source_row_position"]
     ]
+    remaining_consistent_groups = find_consistent_normalized_groups(
+        deduplicated.deduplicated
+    )
+    deduplicated_conflicts = build_conflict_audit(deduplicated.deduplicated)
+    expected_ambiguous = extract_ambiguous_reviews(deduplicated.deduplicated)
+    expected_ambiguous_positions = sorted(
+        int(position) for position in expected_ambiguous["source_row_position"]
+    )
+    without_normalized = without_ambiguous.without_ambiguous[
+        "normalized_review"
+    ].dropna()
+    output_conflicts = build_conflict_audit(without_ambiguous.without_ambiguous)
     checks = {
         "deduplication_input_unchanged": deduplication["input_unchanged"],
         "ambiguous_removal_input_unchanged": removal["input_unchanged"],
@@ -195,7 +208,24 @@ def validate_processing_integrity(
             deduplication["output_row_count"] == len(deduplicated.deduplicated)
             and removal["output_row_count"] == len(without_ambiguous.without_ambiguous)
         ),
-        "no_remaining_conflicts": removal["output_conflict_group_count"] == 0,
+        "deduplicated_exact_duplicates_removed": not deduplicated.deduplicated.duplicated(
+            keep=False
+        ).any(),
+        "consistent_normalized_duplicates_removed": remaining_consistent_groups.empty,
+        "deduplicated_conflicts_match_report": (
+            deduplicated_conflicts["conflict_group_count"]
+            == deduplication["conflicts"]["conflict_group_count"]
+        ),
+        "ambiguous_partition_complete": (
+            sorted(ambiguous_positions) == expected_ambiguous_positions
+        ),
+        "without_ambiguous_normalized_unique": not without_normalized.duplicated(
+            keep=False
+        ).any(),
+        "no_remaining_conflicts": (
+            removal["output_conflict_group_count"] == 0
+            and output_conflicts["conflict_group_count"] == 0
+        ),
     }
     failed_checks = [name for name, passed in checks.items() if not passed]
     if failed_checks:
