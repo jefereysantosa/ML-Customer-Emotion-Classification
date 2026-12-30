@@ -1,9 +1,13 @@
 import hashlib
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
+
+from customer_emotion.constants import NUMERIC_COLUMNS
 
 
 def load_dataset(path: str | Path) -> pd.DataFrame:
@@ -72,6 +76,37 @@ def build_structural_audit(frame: pd.DataFrame) -> dict[str, Any]:
             "columns": column_reports,
         },
     }
+
+
+def build_numeric_range_audit(
+    frame: pd.DataFrame,
+    numeric_columns: Iterable[str] = NUMERIC_COLUMNS,
+) -> dict[str, Any]:
+    columns = tuple(numeric_columns)
+    missing_columns = sorted(set(columns) - set(frame.columns))
+    if missing_columns:
+        raise ValueError(f"Kolom numerik tidak ditemukan: {missing_columns}")
+
+    column_reports: dict[str, Any] = {}
+    for column in columns:
+        original = frame[column]
+        numeric = pd.to_numeric(original, errors="coerce")
+        numeric_mask = numeric.notna()
+        finite_mask = numeric_mask & np.isfinite(numeric)
+        finite = numeric[finite_mask]
+        column_reports[column] = {
+            "missing_count": int(original.isna().sum()),
+            "numeric_count": int(numeric_mask.sum()),
+            "finite_numeric_count": int(finite_mask.sum()),
+            "non_numeric_count": int((original.notna() & numeric.isna()).sum()),
+            "non_finite_count": int((numeric_mask & ~finite_mask).sum()),
+            "min": float(finite.min()) if not finite.empty else None,
+            "max": float(finite.max()) if not finite.empty else None,
+            "mean": float(finite.mean()) if not finite.empty else None,
+            "median": float(finite.median()) if not finite.empty else None,
+        }
+
+    return {"row_count": len(frame), "columns": column_reports}
 
 
 def build_audit_report(frame: pd.DataFrame) -> dict[str, Any]:
