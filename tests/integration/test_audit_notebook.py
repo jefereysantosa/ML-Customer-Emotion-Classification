@@ -22,7 +22,7 @@ class AuditNotebookTest(unittest.TestCase):
         ]
 
     def test_notebook_is_clean_and_all_code_cells_compile(self) -> None:
-        self.assertGreaterEqual(len(self.code_cells), 26)
+        self.assertGreaterEqual(len(self.code_cells), 31)
         for cell in self.notebook["cells"]:
             if cell["cell_type"] == "code":
                 self.assertIsNone(cell["execution_count"])
@@ -80,12 +80,17 @@ class AuditNotebookTest(unittest.TestCase):
             self.assertEqual(deduplication_summary["stage"].tolist()[0], "raw")
             self.assertEqual(deduplication_summary["row_count"].iloc[0], len(frame))
             self.assertEqual(len(namespace["cleaning_integrity"]["checks"]), 17)
+            conflict_summary = pd.read_csv(audit_dir / "conflict_group_summary.csv")
+            self.assertEqual(len(conflict_summary), 1)
+            variant_distribution = pd.read_csv(audit_dir / "emotion_variant_distribution.csv")
+            self.assertEqual(len(variant_distribution), 3 * len(EMOTIONS))
             figure_names = (
                 "emotion_distribution.png",
                 "metadata_distribution.png",
                 "rating_emotion_boxplot.png",
                 "review_length_distributions.png",
                 "top_unigrams.png",
+                "emotion_distribution_by_variant.png",
             )
             for figure_name in figure_names:
                 figure_path = audit_dir / "figures" / figure_name
