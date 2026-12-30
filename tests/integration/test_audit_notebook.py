@@ -1,0 +1,78 @@
+import json
+import os
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import pandas as pd
+import yaml
+
+from customer_emotion.constants import EMOTIONS, NUMERIC_COLUMNS, REQUIRED_COLUMNS
+from customer_emotion.settings import load_config
+
+
+class AuditNotebookTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.root = Path(__file__).resolve().parents[2]
+        notebook_path = cls.root / "notebooks" / "01_data_audit_eda.ipynb"
+        cls.notebook = json.loads(notebook_path.read_text(encoding="utf-8"))
+        cls.code_cells = [
+            cell for cell in cls.notebook["cells"] if cell["cell_type"] == "code"
+        ]
+
+    def test_notebook_is_clean_and_all_code_cells_compile(self) -> None:
+        self.assertGreaterEqual(len(self.code_cells), 15)
+        for cell in self.notebook["cells"]:
+            if cell["cell_type"] == "code":
+                self.assertIsNone(cell["execution_count"])
+                self.assertEqual(cell["outputs"], [])
+        for index, cell in enumerate(self.code_cells, start=1):
+            with self.subTest(cell=index):
+                compile("".join(cell["source"]), f"notebook-cell-{index}", "exec")
+
+    def test_notebook_runs_end_to_end_with_synthetic_dataset(self) -> None:
+        with TemporaryDirectory() as temporary_directory:
+            project = Path(temporary_directory) / "project"
+            notebooks_dir = project / "notebooks"
+            notebooks_dir.mkdir(parents=True)
+            (project / "configs").mkdir()
+            raw_dir = project / "data" / "raw"
+            raw_dir.mkdir(parents=True)
+            dataset_path = raw_dir / "PRDECT-ID Dataset.csv"
+            frame = pd.DataFrame(
+                [{column: "contoh" for column in REQUIRED_COLUMNS} for _ in EMOTIONS]
+            )
+            frame["Emotion"] = list(EMOTIONS)
+            for column in NUMERIC_COLUMNS:
+                frame[column] = [1, 2, 3, 4, 5]
+            frame.to_csv(dataset_path, index=False)
+
+            config = load_config(self.root / "configs" / "config.yaml")
+            config["dataset"]["raw_path"] = "data/raw/PRDECT-ID Dataset.csv"
+            config["dataset"]["expected_rows"] = len(frame)
+            (project / "configs" / "config.yaml").write_text(
+                yaml.safe_dump(config, sort_keys=False, allow_unicode=True),
+                encoding="utf-8",
+            )
+
+            namespace: dict = {}
+            original_directory = Path.cwd()
+            try:
+                os.chdir(notebooks_dir)
+                for index, cell in enumerate(self.code_cells, start=1):
+                    source = "".join(cell["source"])
+                    exec(compile(source, f"notebook-cell-{index}", "exec"), namespace)
+            finally:
+                os.chdir(original_directory)
+
+            audit_dir = project / "artifacts" / "audit"
+            self.assertTrue((audit_dir / "audit_report.json").is_file())
+            self.assertTrue((audit_dir / "structural_audit.csv").is_file())
+            self.assertTrue((audit_dir / "short_review_examples.csv").is_file())
+            self.assertEqual(namespace["audit_report"]["structure"]["row_count"], len(frame))
+            self.assertEqual(namespace["audit_dir"], audit_dir)
+
+
+if __name__ == "__main__":
+    unittest.main()
