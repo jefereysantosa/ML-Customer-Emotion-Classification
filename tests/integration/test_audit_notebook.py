@@ -22,7 +22,7 @@ class AuditNotebookTest(unittest.TestCase):
         ]
 
     def test_notebook_is_clean_and_all_code_cells_compile(self) -> None:
-        self.assertGreaterEqual(len(self.code_cells), 15)
+        self.assertGreaterEqual(len(self.code_cells), 22)
         for cell in self.notebook["cells"]:
             if cell["cell_type"] == "code":
                 self.assertIsNone(cell["execution_count"])
@@ -58,6 +58,8 @@ class AuditNotebookTest(unittest.TestCase):
 
             namespace: dict = {}
             original_directory = Path.cwd()
+            original_backend = os.environ.get("MPLBACKEND")
+            os.environ["MPLBACKEND"] = "Agg"
             try:
                 os.chdir(notebooks_dir)
                 for index, cell in enumerate(self.code_cells, start=1):
@@ -65,13 +67,29 @@ class AuditNotebookTest(unittest.TestCase):
                     exec(compile(source, f"notebook-cell-{index}", "exec"), namespace)
             finally:
                 os.chdir(original_directory)
+                if original_backend is None:
+                    os.environ.pop("MPLBACKEND", None)
+                else:
+                    os.environ["MPLBACKEND"] = original_backend
 
             audit_dir = project / "artifacts" / "audit"
             self.assertTrue((audit_dir / "audit_report.json").is_file())
             self.assertTrue((audit_dir / "structural_audit.csv").is_file())
             self.assertTrue((audit_dir / "short_review_examples.csv").is_file())
+            figure_names = (
+                "emotion_distribution.png",
+                "metadata_distribution.png",
+                "rating_emotion_boxplot.png",
+                "review_length_distributions.png",
+                "top_unigrams.png",
+            )
+            for figure_name in figure_names:
+                figure_path = audit_dir / "figures" / figure_name
+                self.assertTrue(figure_path.is_file(), str(figure_path))
+                self.assertGreater(figure_path.stat().st_size, 0)
             self.assertEqual(namespace["audit_report"]["structure"]["row_count"], len(frame))
             self.assertEqual(namespace["audit_dir"], audit_dir)
+            self.assertIn("dominant_emotion", namespace["eda_key_findings"])
 
 
 if __name__ == "__main__":

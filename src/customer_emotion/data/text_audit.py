@@ -35,6 +35,31 @@ def _summarize_lengths(lengths: pd.Series) -> dict[str, int | float | None]:
     }
 
 
+def extract_review_lengths(
+    frame: pd.DataFrame,
+    text_column: str = TEXT_COLUMN,
+) -> pd.DataFrame:
+    if text_column not in frame.columns:
+        raise ValueError(f"Kolom teks tidak ditemukan: {text_column}")
+
+    rows = []
+    for row_position, review in enumerate(frame[text_column]):
+        if not isinstance(review, str) or not review.strip():
+            continue
+        rows.append(
+            {
+                "row_position": row_position,
+                "character_count": len(review),
+                "word_count": len(review.split()),
+                "token_count": len(_TOKEN_PATTERN.findall(review)),
+            }
+        )
+    return pd.DataFrame(
+        rows,
+        columns=["row_position", "character_count", "word_count", "token_count"],
+    )
+
+
 def build_review_length_audit(
     frame: pd.DataFrame,
     text_column: str = TEXT_COLUMN,
@@ -46,15 +71,7 @@ def build_review_length_audit(
     string_mask = reviews.map(lambda value: isinstance(value, str))
     valid_mask = reviews.map(lambda value: isinstance(value, str) and bool(value.strip()))
     valid_reviews = reviews[valid_mask]
-    lengths = pd.DataFrame(
-        {
-            "character_count": valid_reviews.map(len).astype("int64"),
-            "word_count": valid_reviews.map(lambda text: len(text.split())).astype("int64"),
-            "token_count": valid_reviews.map(
-                lambda text: len(_TOKEN_PATTERN.findall(text))
-            ).astype("int64"),
-        }
-    )
+    lengths = extract_review_lengths(frame, text_column)
 
     return {
         "row_count": len(frame),

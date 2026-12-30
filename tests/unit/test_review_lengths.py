@@ -2,7 +2,10 @@ import unittest
 
 import pandas as pd
 
-from customer_emotion.data.text_audit import build_review_length_audit
+from customer_emotion.data.text_audit import (
+    build_review_length_audit,
+    extract_review_lengths,
+)
 
 
 class ReviewLengthAuditTest(unittest.TestCase):
@@ -62,6 +65,31 @@ class ReviewLengthAuditTest(unittest.TestCase):
     def test_missing_text_column_is_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "Customer Review"):
             build_review_length_audit(pd.DataFrame({"Review": ["Bagus"]}))
+
+
+class ReviewLengthExtractionTest(unittest.TestCase):
+    def test_extracts_valid_reviews_with_original_row_positions(self) -> None:
+        frame = pd.DataFrame(
+            {"Customer Review": ["Bagus", None, "Sangat bagus!", 123, " "]}
+        )
+
+        lengths = extract_review_lengths(frame)
+
+        self.assertEqual(lengths["row_position"].tolist(), [0, 2])
+        self.assertEqual(lengths["character_count"].tolist(), [5, 13])
+        self.assertEqual(lengths["word_count"].tolist(), [1, 2])
+        self.assertEqual(lengths["token_count"].tolist(), [1, 2])
+
+    def test_extracts_empty_table_with_stable_columns(self) -> None:
+        frame = pd.DataFrame({"Customer Review": [None, " ", 123]})
+
+        lengths = extract_review_lengths(frame)
+
+        self.assertTrue(lengths.empty)
+        self.assertEqual(
+            list(lengths.columns),
+            ["row_position", "character_count", "word_count", "token_count"],
+        )
 
 
 if __name__ == "__main__":
