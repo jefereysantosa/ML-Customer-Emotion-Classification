@@ -55,6 +55,7 @@ class AuditPipelineTest(unittest.TestCase):
             report_path = output_dir / "audit_report.json"
             self.assertTrue((output_dir / "structural_audit.csv").is_file())
             self.assertTrue((output_dir / "numeric_range_audit.csv").is_file())
+            self.assertTrue((output_dir / "emotion_distribution.csv").is_file())
             report = json.loads(report_path.read_text(encoding="utf-8"))
             self.assertEqual(report["structure"]["row_count"], len(EMOTIONS))
             self.assertEqual(
@@ -62,6 +63,12 @@ class AuditPipelineTest(unittest.TestCase):
                 hashlib.sha256(dataset_path.read_bytes()).hexdigest(),
             )
             self.assertEqual(set(report["numeric_ranges"]["columns"]), set(NUMERIC_COLUMNS))
+            emotion = pd.read_csv(output_dir / "emotion_distribution.csv")
+            self.assertEqual(
+                list(emotion.columns),
+                ["emotion", "count", "percentage_of_labeled"],
+            )
+            self.assertEqual(emotion["count"].sum(), len(EMOTIONS))
 
 
 if __name__ == "__main__":

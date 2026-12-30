@@ -8,7 +8,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from customer_emotion.constants import NUMERIC_COLUMNS
+from customer_emotion.constants import EMOTIONS, NUMERIC_COLUMNS, TARGET_COLUMN
 
 
 def load_dataset(path: str | Path) -> pd.DataFrame:
@@ -110,15 +110,54 @@ def build_numeric_range_audit(
     return {"row_count": len(frame), "columns": column_reports}
 
 
+def build_emotion_distribution(
+    frame: pd.DataFrame,
+    labels: Iterable[str] = EMOTIONS,
+    label_column: str = TARGET_COLUMN,
+) -> dict[str, Any]:
+    if label_column not in frame.columns:
+        raise ValueError(f"Kolom label tidak ditemukan: {label_column}")
+
+    expected_labels = tuple(labels)
+    label_series = frame[label_column]
+    unexpected_labels = sorted(set(label_series.dropna()) - set(expected_labels))
+    if unexpected_labels:
+        raise ValueError(f"Label emosi tidak dikenal: {unexpected_labels}")
+
+    counts = label_series.value_counts()
+    labeled_rows = int(label_series.notna().sum())
+    total_rows = len(frame)
+    missing_label_count = int(label_series.isna().sum())
+    classes = {}
+    for label in expected_labels:
+        count = int(counts.get(label, 0))
+        classes[label] = {
+            "count": count,
+            "percentage_of_labeled": float(count / labeled_rows * 100) if labeled_rows else 0.0,
+        }
+
+    return {
+        "total_rows": total_rows,
+        "labeled_rows": labeled_rows,
+        "missing_label_count": missing_label_count,
+        "missing_label_percentage": (
+            float(missing_label_count / total_rows * 100) if total_rows else 0.0
+        ),
+        "classes": classes,
+    }
+
+
 def build_audit_report(
     frame: pd.DataFrame,
     numeric_columns: Iterable[str] = NUMERIC_COLUMNS,
     file_metadata: dict[str, Any] | None = None,
+    emotion_labels: Iterable[str] = EMOTIONS,
 ) -> dict[str, Any]:
     report: dict[str, Any] = {
         "schema_version": 1,
         "structure": build_structural_audit(frame),
         "numeric_ranges": build_numeric_range_audit(frame, numeric_columns),
+        "emotion_distribution": build_emotion_distribution(frame, emotion_labels),
     }
     if file_metadata is not None:
         report["source_file"] = file_metadata
@@ -144,6 +183,10 @@ def write_audit_report(report: dict[str, Any], output_dir: str | Path) -> None:
         {"column": column, **column_report}
         for column, column_report in report["numeric_ranges"]["columns"].items()
     ]
+    emotion_rows = [
+        {"emotion": emotion, **class_report}
+        for emotion, class_report in report["emotion_distribution"]["classes"].items()
+    ]
     pd.DataFrame(structural_rows).to_csv(
         output_path / "structural_audit.csv",
         index=False,
@@ -151,6 +194,11 @@ def write_audit_report(report: dict[str, Any], output_dir: str | Path) -> None:
     )
     pd.DataFrame(numeric_rows).to_csv(
         output_path / "numeric_range_audit.csv",
+        index=False,
+        lineterminator="\n",
+    )
+    pd.DataFrame(emotion_rows).to_csv(
+        output_path / "emotion_distribution.csv",
         index=False,
         lineterminator="\n",
     )

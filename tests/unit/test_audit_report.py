@@ -14,6 +14,7 @@ class AuditReportTest(unittest.TestCase):
             {
                 "Price": pd.Series(["100", "200", None], dtype="object"),
                 "Review": pd.Series(["Bagus", None, ""], dtype="object"),
+                "Emotion": pd.Series(["Happy", "Love", None], dtype="object"),
             }
         )
 
@@ -30,11 +31,13 @@ class AuditReportTest(unittest.TestCase):
         self.assertEqual(report["schema_version"], 1)
         self.assertEqual(report["source_file"]["file_name"], "ulasan.csv")
         self.assertEqual(report["structure"]["row_count"], 3)
-        self.assertEqual(report["structure"]["missing_values"]["total_null_values"], 2)
+        self.assertEqual(report["structure"]["missing_values"]["total_null_values"], 3)
         self.assertEqual(report["structure"]["missing_values"]["total_blank_strings"], 1)
         self.assertEqual(report["numeric_ranges"]["columns"]["Price"]["min"], 100.0)
         self.assertEqual(report["numeric_ranges"]["columns"]["Price"]["max"], 200.0)
         self.assertEqual(report["numeric_ranges"]["columns"]["Price"]["mean"], 150.0)
+        self.assertEqual(report["emotion_distribution"]["classes"]["Happy"]["count"], 1)
+        self.assertEqual(report["emotion_distribution"]["missing_label_count"], 1)
 
     def test_writes_json_and_csv_reports_to_nested_directory(self) -> None:
         report = self.build_report()
