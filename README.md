@@ -123,7 +123,7 @@ python -m ruff check .
 python -m build
 ```
 
-CI juga membangun image Docker. Continuous deployment otomatis tidak digunakan; pemilihan model dan rilis tetap melalui pemeriksaan tim.
+CI juga membangun image Docker dan menjalankan smoke test terhadap endpoint kesehatan serta halaman Streamlit. Continuous deployment otomatis tidak digunakan; pemilihan model dan rilis tetap melalui pemeriksaan tim.
 
 ## Aturan kolaborasi dan Git
 
