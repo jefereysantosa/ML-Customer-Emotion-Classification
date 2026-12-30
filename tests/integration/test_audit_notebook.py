@@ -22,7 +22,7 @@ class AuditNotebookTest(unittest.TestCase):
         ]
 
     def test_notebook_is_clean_and_all_code_cells_compile(self) -> None:
-        self.assertGreaterEqual(len(self.code_cells), 22)
+        self.assertGreaterEqual(len(self.code_cells), 26)
         for cell in self.notebook["cells"]:
             if cell["cell_type"] == "code":
                 self.assertIsNone(cell["execution_count"])
@@ -76,6 +76,10 @@ class AuditNotebookTest(unittest.TestCase):
             self.assertTrue((audit_dir / "audit_report.json").is_file())
             self.assertTrue((audit_dir / "structural_audit.csv").is_file())
             self.assertTrue((audit_dir / "short_review_examples.csv").is_file())
+            deduplication_summary = pd.read_csv(audit_dir / "deduplication_summary.csv")
+            self.assertEqual(deduplication_summary["stage"].tolist()[0], "raw")
+            self.assertEqual(deduplication_summary["row_count"].iloc[0], len(frame))
+            self.assertEqual(len(namespace["cleaning_integrity"]["checks"]), 17)
             figure_names = (
                 "emotion_distribution.png",
                 "metadata_distribution.png",
