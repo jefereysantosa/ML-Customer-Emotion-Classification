@@ -17,6 +17,42 @@ Dokumen ini menjadi penghubung antara bidang Data/Text Preprocessing dan bidang 
 
 File CSV dan JSON bersifat lokal dan tidak disimpan ke Git. Modeling harus membaca manifest yang dihasilkan bersama CSV, bukan menyalin angka atau hash secara manual ke kode.
 
+## Ringkasan manifest aktual
+
+CSV sumber resmi memiliki SHA-256 `1dfdde6bb169ad57aab4211ecf45a75a4111b774ab43932f6d39c349bfd92bde`.
+
+| Varian | Baris | Kolom | SHA-256 |
+|---|---:|---:|---|
+| `raw` | 5.400 | 11 | `05e330ffca70680814e73007c4ea350b7b51a2d77916629cadae6e35c7aa751d` |
+| `deduplicated` | 5.318 | 12 | `d043c62467efbab654ae01cc9ec9c4f26c3e7d5b2362185c611c4a77bbc521ea` |
+| `without_ambiguous` | 5.261 | 12 | `c053bcfc5ced1012eb8ae7901686c563fcc11148c4810c83c9f2f2bd84f65654` |
+
+Ringkasan processing yang terkait dengan hash tersebut:
+
+- Exact deduplication menghapus 7 observasi redundan dari 6 grup.
+- Normalized merge menghapus 75 observasi redundan.
+- Himpunan ambigu mencakup 27 grup dan 57 observasi.
+- Seluruh 17 integrity checks lulus dan hasil dua eksekusi bersifat deterministik.
+
+Jika pipeline dijalankan ulang setelah perubahan kode atau konfigurasi, modeling harus memakai manifest terbaru dan memperbarui identitas data pada run. Tabel ini adalah ringkasan hasil saat handoff, sedangkan `variant_manifest.json` tetap menjadi sumber kebenaran mesin.
+
+### Verifikasi hash sebelum training
+
+```python
+import json
+from hashlib import sha256
+from pathlib import Path
+
+variant_name = "deduplicated"
+processed_dir = Path("data/processed")
+manifest = json.loads((processed_dir / "variant_manifest.json").read_text())
+variant_path = processed_dir / f"{variant_name}.csv"
+expected_hash = manifest["variants"][variant_name]["file"]["sha256"]
+actual_hash = sha256(variant_path.read_bytes()).hexdigest()
+if actual_hash != expected_hash:
+    raise ValueError(f"Hash {variant_name} tidak sesuai: {actual_hash} != {expected_hash}")
+```
+
 ## Kontrak kolom
 
 | Kolom | Tipe konsep | Penggunaan untuk modeling |
@@ -73,6 +109,58 @@ groups = frame["Product Name"]
 ```
 
 Penggunaan `groups` pada contoh tidak mengaktifkan Group Split secara otomatis. Protokol aktivasi tetap mengikuti `configs/config.yaml` dan keputusan evaluasi tim.
+
+## Catatan operasional untuk modeling
+
+### Identitas data pada MLflow
+
+Gunakan `data_version` yang memuat nama varian dan awalan hash, misalnya:
+
+```text
+deduplicated_d043c62467ef
+```
+
+Setiap run mencatat sekurang-kurangnya:
+
+- `data_variant`, `data_version`, dan `data_sha256`.
+- SHA-256 CSV sumber.
+- Jumlah baris dan distribusi label.
+- Varian normalisasi preprocessing.
+- Konfigurasi split, fold, dan random seed.
+- Jumlah grup konflik yang tersisa pada varian tersebut.
+
+Gunakan pola nama run dari `docs/EXPERIMENT_PROTOCOL.md`: `<data_version>_<preprocessing>_<model>_<split>_seed42`.
+
+### Urutan eksperimen
+
+1. Bentuk majority baseline dan rating-only baseline sesuai perannya.
+2. Bentuk pipeline dasar dan split reprodusibel.
+3. Latih Multinomial Naive Bayes, Logistic Regression, dan Linear SVM.
+4. Bandingkan varian preprocessing minimal dan case-folded sesuai konfigurasi.
+5. Jalankan ablasi raw, deduplicated, dan without_ambiguous.
+6. Simpan prediksi out-of-fold untuk bootstrap dan analisis kesalahan.
+7. Pilih satu model final setelah hasil per fold dan analisis kesalahan diperiksa.
+
+Tidak ada kandidat atau varian yang diasumsikan superior sebelum eksperimen. Hasil negatif tetap diserahkan ke evaluasi.
+
+### Interpretasi ablasi dan leakage
+
+Varian deduplicated dan without_ambiguous telah menjalani deduplikasi global sebelum splitting. Untuk ablasi raw, tim harus melaporkan potensi duplikat yang melintasi fold sebagai bagian interpretasi dan optimistic bias. Data atau keputusan pembersihan tidak boleh diubah setelah melihat test fold.
+
+Konflik label pada deduplicated bukan label yang sudah diputuskan benar. Pengeluarannya pada without_ambiguous adalah perlakuan ablasi, bukan adjudikasi kelas yang benar.
+
+### Serah terima ke bidang evaluasi
+
+Untuk setiap kandidat, modeling menyerahkan:
+
+- MLflow run ID dan identitas data lengkap.
+- Parameter TF-IDF dan classifier.
+- Pipeline atau artefak model kandidat.
+- Prediksi out-of-fold beserta fold dan posisi observasi.
+- Macro-F1 setiap fold dan diagnostik yang tersedia.
+- Catatan kelas lemah, konflik, atau anomali yang ditemukan.
+
+Bidang evaluasi menggunakan keluaran tersebut untuk confusion matrix, bootstrap 95%, analisis Happy–Love dan Fear–Sadness, ablasi, kalibrasi, serta keputusan Group Split bersyarat.
 
 ## Pemeriksaan sebelum handoff diterima
 
