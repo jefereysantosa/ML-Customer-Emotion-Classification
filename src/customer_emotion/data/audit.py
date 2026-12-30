@@ -41,6 +41,39 @@ def inspect_dataset_file(path: str | Path) -> dict[str, Any]:
     }
 
 
+def build_structural_audit(frame: pd.DataFrame) -> dict[str, Any]:
+    row_count = len(frame)
+    null_counts = frame.isna().sum()
+    column_reports: dict[str, dict[str, int | float]] = {}
+
+    for column in frame.columns:
+        null_count = int(null_counts[column])
+        blank_string_count = int(
+            frame[column]
+            .map(lambda value: isinstance(value, str) and not value.strip())
+            .sum()
+        )
+        column_reports[str(column)] = {
+            "null_count": null_count,
+            "null_percentage": float(null_count / row_count * 100) if row_count else 0.0,
+            "blank_string_count": blank_string_count,
+        }
+
+    return {
+        "row_count": row_count,
+        "column_count": len(frame.columns),
+        "data_types": {str(column): str(dtype) for column, dtype in frame.dtypes.items()},
+        "missing_values": {
+            "total_cells": int(frame.size),
+            "total_null_values": int(null_counts.sum()),
+            "total_blank_strings": sum(
+                report["blank_string_count"] for report in column_reports.values()
+            ),
+            "columns": column_reports,
+        },
+    }
+
+
 def build_audit_report(frame: pd.DataFrame) -> dict[str, Any]:
     raise NotImplementedError("Implementasi audit 11 atribut dan EDA: minggu 2.")
 
