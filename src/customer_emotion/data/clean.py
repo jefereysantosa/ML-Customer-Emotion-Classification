@@ -68,6 +68,66 @@ def build_exact_duplicate_audit(frame: pd.DataFrame) -> dict[str, Any]:
 
 
 @dataclass(frozen=True)
+class ExactDuplicateReductionResult:
+    deduplicated: pd.DataFrame
+    provenance: pd.DataFrame
+    report: dict[str, Any]
+
+
+def reduce_exact_duplicates(frame: pd.DataFrame) -> ExactDuplicateReductionResult:
+    audit = build_exact_duplicate_audit(frame)
+    groups_by_retained_position = {
+        group["row_positions"][0]: group for group in audit["groups"]
+    }
+    working = frame.reset_index(drop=True)
+    keep_mask = ~working.duplicated(keep="first")
+    retained_positions = [int(position) for position in working.index[keep_mask]]
+    deduplicated = frame.iloc[retained_positions].copy()
+    provenance_rows = []
+
+    for position in retained_positions:
+        group = groups_by_retained_position.get(position)
+        source_positions = group["row_positions"] if group else [position]
+        provenance_rows.append(
+            {
+                "retained_row_position": position,
+                "source_row_positions": source_positions,
+                "removed_row_positions": source_positions[1:],
+                "source_row_count": len(source_positions),
+                "duplicate_group_id": group["duplicate_group_id"] if group else None,
+            }
+        )
+
+    provenance = pd.DataFrame(
+        provenance_rows,
+        columns=[
+            "retained_row_position",
+            "source_row_positions",
+            "removed_row_positions",
+            "source_row_count",
+            "duplicate_group_id",
+        ],
+    )
+    source_rows_mapped = int(provenance["source_row_count"].sum())
+    removed_row_count = audit["redundant_row_count"]
+    reconciliation_passed = (
+        len(frame) == len(deduplicated) + removed_row_count
+        and source_rows_mapped == len(frame)
+        and len(provenance) == len(deduplicated)
+    )
+    report = {
+        "input_row_count": len(frame),
+        "output_row_count": len(deduplicated),
+        "removed_row_count": removed_row_count,
+        "duplicate_group_count": audit["duplicate_group_count"],
+        "provenance_row_count": len(provenance),
+        "source_rows_mapped": source_rows_mapped,
+        "reconciliation_passed": reconciliation_passed,
+    }
+    return ExactDuplicateReductionResult(deduplicated, provenance, report)
+
+
+@dataclass(frozen=True)
 class CleaningResult:
     deduplicated: pd.DataFrame
     without_ambiguous: pd.DataFrame
