@@ -1,3 +1,4 @@
+import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -5,6 +6,11 @@ from typing import Any
 import pandas as pd
 
 from customer_emotion.constants import TARGET_COLUMN, TEXT_COLUMN
+from customer_emotion.data.audit import (
+    build_emotion_distribution,
+    inspect_dataset_file,
+    load_dataset,
+)
 from customer_emotion.data.clean import (
     add_normalized_review,
     build_conflict_audit,
@@ -130,3 +136,68 @@ def write_without_ambiguous(
         index=False,
     )
     return result
+
+
+def write_variant_manifest(
+    processed_dir: str | Path,
+    source_path: str | Path | None = None,
+    processing_report: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    processed_path = Path(processed_dir)
+    variant_files = {
+        "raw": processed_path / "raw.csv",
+        "deduplicated": processed_path / "deduplicated.csv",
+        "without_ambiguous": processed_path / "without_ambiguous.csv",
+    }
+    variants = {}
+    for name, path in variant_files.items():
+        file_metadata = inspect_dataset_file(path)
+        frame = load_dataset(path)
+        distribution = build_emotion_distribution(frame)
+        variants[name] = {
+            "file": file_metadata,
+            "row_count": len(frame),
+            "column_count": len(frame.columns),
+            "columns": [str(column) for column in frame.columns],
+            "emotion_counts": {
+                emotion: class_report["count"]
+                for emotion, class_report in distribution["classes"].items()
+            },
+            "missing_emotion_count": distribution["missing_label_count"],
+        }
+
+    raw_rows = variants["raw"]["row_count"]
+    deduplicated_rows = variants["deduplicated"]["row_count"]
+    without_ambiguous_rows = variants["without_ambiguous"]["row_count"]
+    row_count_order_valid = raw_rows >= deduplicated_rows >= without_ambiguous_rows
+    processing_reconciliation_passed = (
+        True
+        if processing_report is None
+        else bool(processing_report.get("reconciliation_passed", False))
+    )
+    manifest = {
+        "manifest_version": 1,
+        "source_file": inspect_dataset_file(source_path) if source_path else None,
+        "processing_rules": {
+            "exact_duplicates": "keep_first",
+            "normalized_review": ["casefold", "collapse_whitespace"],
+            "consistent_normalized_groups": "keep_first",
+            "conflicting_normalized_groups": "excluded_from_without_ambiguous",
+        },
+        "processing_report": processing_report,
+        "variants": variants,
+        "reconciliation": {
+            "raw_rows": raw_rows,
+            "deduplicated_rows": deduplicated_rows,
+            "without_ambiguous_rows": without_ambiguous_rows,
+            "row_count_order_valid": row_count_order_valid,
+            "processing_reconciliation_passed": processing_reconciliation_passed,
+            "passed": row_count_order_valid and processing_reconciliation_passed,
+        },
+    }
+    payload = json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False)
+    (processed_path / "variant_manifest.json").write_text(
+        f"{payload}\n",
+        encoding="utf-8",
+    )
+    return manifest
