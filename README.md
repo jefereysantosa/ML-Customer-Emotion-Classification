@@ -94,8 +94,8 @@ Salin `.env.example` menjadi `.env` bila perlu mengubah MLflow Tracking URI loka
 Entry point berikut disiapkan untuk diimplementasikan per tahap:
 
 ```bash
-mlflow run . -e audit
-mlflow run . -e prepare
+mlflow run . -e audit --env-manager local
+mlflow run . -e prepare --env-manager local
 mlflow run . -e train
 mlflow run . -e evaluate
 mlflow run . -e register -P run_id=RUN_ID

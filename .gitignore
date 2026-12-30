@@ -47,6 +47,9 @@ artifacts/monitoring/*
 !artifacts/monitoring/.gitkeep
 mlruns/
 mlartifacts/
+mlflow.db
+mlflow.db-shm
+mlflow.db-wal
 
 # Notebook checkpoints
 .ipynb_checkpoints/

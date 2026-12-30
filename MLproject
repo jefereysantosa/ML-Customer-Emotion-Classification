@@ -4,9 +4,17 @@ python_env: python_env.yaml
 
 entry_points:
   audit:
-    command: python scripts/run_audit.py --config configs/config.yaml
+    parameters:
+      config:
+        type: string
+        default: configs/config.yaml
+    command: python scripts/run_audit.py --config {config}
   prepare:
-    command: python scripts/prepare_data.py --config configs/config.yaml
+    parameters:
+      config:
+        type: string
+        default: configs/config.yaml
+    command: python scripts/prepare_data.py --config {config}
   train:
     parameters:
       config:

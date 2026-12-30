@@ -158,7 +158,7 @@ evaluation:
     review_threshold: null
 
 mlflow:
-  tracking_uri: ./mlruns
+  tracking_uri: sqlite:///mlflow.db
   experiment_name: customer-emotion-classification
   registered_model_name: customer-emotion-classifier
   initial_stage: development
