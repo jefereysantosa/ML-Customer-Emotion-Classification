@@ -117,6 +117,105 @@ def build_consistent_normalized_audit(
     }
 
 
+def find_conflicting_normalized_groups(
+    frame: pd.DataFrame,
+    normalized_column: str = "normalized_review",
+    label_column: str = TARGET_COLUMN,
+) -> pd.DataFrame:
+    columns = [
+        "conflict_group_id",
+        "normalized_review",
+        "label",
+        "group_size",
+        "label_count",
+        "row_position",
+    ]
+    missing_columns = sorted({normalized_column, label_column} - set(frame.columns))
+    if missing_columns:
+        raise ValueError(f"Kolom audit konflik tidak ditemukan: {missing_columns}")
+
+    working = frame.reset_index(drop=True)
+    candidates = working.loc[working[normalized_column].notna()]
+    grouped = candidates.groupby(normalized_column, dropna=False, sort=False)
+    conflicting_groups = []
+    for normalized_review, positions in grouped.groups.items():
+        positions = sorted(int(position) for position in positions)
+        if len(positions) < 2:
+            continue
+        labels = working.loc[positions, label_column]
+        label_count = labels.nunique(dropna=True)
+        if label_count < 2:
+            continue
+        conflicting_groups.append(
+            (normalized_review, labels, positions, int(label_count))
+        )
+    conflicting_groups.sort(key=lambda group: group[2][0])
+
+    records = []
+    for group_number, (normalized_review, labels, positions, label_count) in enumerate(
+        conflicting_groups,
+        start=1,
+    ):
+        for position in positions:
+            records.append(
+                {
+                    "conflict_group_id": f"CG{group_number:04d}",
+                    "normalized_review": normalized_review,
+                    "label": labels.loc[position],
+                    "group_size": len(positions),
+                    "label_count": label_count,
+                    "row_position": position,
+                }
+            )
+    return pd.DataFrame(records, columns=columns)
+
+
+def build_conflict_audit(
+    frame: pd.DataFrame,
+    normalized_column: str = "normalized_review",
+    label_column: str = TARGET_COLUMN,
+) -> dict[str, Any]:
+    conflict_rows = find_conflicting_normalized_groups(
+        frame,
+        normalized_column,
+        label_column,
+    )
+    groups = []
+    for group_id, group_rows in conflict_rows.groupby("conflict_group_id", sort=False):
+        non_null_labels = group_rows["label"].dropna()
+        label_counts = {
+            str(label): int(count)
+            for label, count in sorted(
+                non_null_labels.value_counts().items(),
+                key=lambda item: str(item[0]),
+            )
+        }
+        groups.append(
+            {
+                "conflict_group_id": str(group_id),
+                "normalized_review": str(group_rows["normalized_review"].iloc[0]),
+                "labels": sorted(label_counts),
+                "label_count": int(group_rows["label_count"].iloc[0]),
+                "label_counts": label_counts,
+                "null_label_count": int(group_rows["label"].isna().sum()),
+                "group_size": int(group_rows["group_size"].iloc[0]),
+                "row_positions": [
+                    int(position) for position in group_rows["row_position"]
+                ],
+            }
+        )
+    row_count = len(frame)
+    return {
+        "row_count": row_count,
+        "conflict_group_count": len(groups),
+        "conflicting_row_count": len(conflict_rows),
+        "conflicting_row_percentage": (
+            float(len(conflict_rows) / row_count * 100) if row_count else 0.0
+        ),
+        "groups": groups,
+    }
+
+
 @dataclass(frozen=True)
 class NormalizedMergeResult:
     merged: pd.DataFrame
