@@ -9,7 +9,12 @@ project:
 dataset:
   name: PRDECT-ID
   version: 1
-  source_url: https://data.mendeley.com/datasets/574v66hf2v/1
+  source:
+    repository: Mendeley Data
+    dataset_id: 574v66hf2v
+    landing_page_url: https://data.mendeley.com/datasets/574v66hf2v/1
+    doi: 10.17632/574v66hf2v.1
+    published_date: "2022-05-19"
   raw_path: data/raw/PRDECT-ID Dataset.csv
   expected_rows: 5400
   text_column: Customer Review

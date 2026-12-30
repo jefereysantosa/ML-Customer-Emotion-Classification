@@ -10,6 +10,23 @@ class ProposalConfigTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         cls.config = load_config(root / "configs" / "config.yaml")
 
+    def test_dataset_source_and_version(self) -> None:
+        dataset = self.config["dataset"]
+        source = dataset["source"]
+        self.assertEqual(dataset["name"], "PRDECT-ID")
+        self.assertEqual(dataset["version"], 1)
+        self.assertEqual(source["repository"], "Mendeley Data")
+        self.assertEqual(source["dataset_id"], "574v66hf2v")
+        self.assertEqual(
+            source["landing_page_url"],
+            f"https://data.mendeley.com/datasets/{source['dataset_id']}/{dataset['version']}",
+        )
+        self.assertEqual(
+            source["doi"],
+            f"10.17632/{source['dataset_id']}.{dataset['version']}",
+        )
+        self.assertEqual(source["published_date"], "2022-05-19")
+
     def test_primary_validation(self) -> None:
         primary = self.config["validation"]["primary"]
         self.assertEqual(primary["method"], "StratifiedKFold")
@@ -28,6 +45,7 @@ class ProposalConfigTest(unittest.TestCase):
             self.config["evaluation"]["ablation_variants"],
             ["raw", "deduplicated", "without_ambiguous"],
         )
+
     def test_monitoring_reference_uses_prepared_training_data(self) -> None:
         reference = Path(self.config["monitoring"]["reference_dataset"])
         self.assertIn(reference.name, {"deduplicated.csv", "without_ambiguous.csv"})
