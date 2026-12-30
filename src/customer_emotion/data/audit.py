@@ -1,3 +1,5 @@
+import hashlib
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +19,26 @@ def load_dataset(path: str | Path) -> pd.DataFrame:
         raise ValueError(f"Dataset kosong: {dataset_path}") from error
     except UnicodeDecodeError as error:
         raise ValueError(f"Dataset harus menggunakan encoding UTF-8: {dataset_path}") from error
+
+
+def inspect_dataset_file(path: str | Path) -> dict[str, Any]:
+    dataset_path = Path(path)
+    if not dataset_path.is_file():
+        raise FileNotFoundError(f"Dataset tidak ditemukan: {dataset_path}")
+
+    digest = hashlib.sha256()
+    with dataset_path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+
+    stat = dataset_path.stat()
+    return {
+        "file_name": dataset_path.name,
+        "file_path": str(dataset_path),
+        "size_bytes": stat.st_size,
+        "modified_at_utc": datetime.fromtimestamp(stat.st_mtime, UTC).isoformat(),
+        "sha256": digest.hexdigest(),
+    }
 
 
 def build_audit_report(frame: pd.DataFrame) -> dict[str, Any]:
