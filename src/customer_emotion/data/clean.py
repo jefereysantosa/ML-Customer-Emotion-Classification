@@ -117,6 +117,84 @@ def build_consistent_normalized_audit(
     }
 
 
+@dataclass(frozen=True)
+class NormalizedMergeResult:
+    merged: pd.DataFrame
+    provenance: pd.DataFrame
+    report: dict[str, Any]
+
+
+def merge_consistent_normalized_reviews(
+    frame: pd.DataFrame,
+    normalized_column: str = "normalized_review",
+    label_column: str = TARGET_COLUMN,
+) -> NormalizedMergeResult:
+    audit = build_consistent_normalized_audit(frame, normalized_column, label_column)
+    groups_by_retained_position = {
+        group["row_positions"][0]: group for group in audit["groups"]
+    }
+    removed_positions = {
+        position
+        for group in audit["groups"]
+        for position in group["row_positions"][1:]
+    }
+    retained_positions = [
+        position for position in range(len(frame)) if position not in removed_positions
+    ]
+    merged = frame.iloc[retained_positions].copy()
+    provenance_rows = []
+
+    for position in retained_positions:
+        group = groups_by_retained_position.get(position)
+        source_positions = group["row_positions"] if group else [position]
+        normalized_review = (
+            group["normalized_review"]
+            if group
+            else frame.iloc[position][normalized_column]
+        )
+        provenance_rows.append(
+            {
+                "retained_row_position": position,
+                "source_row_positions": source_positions,
+                "removed_row_positions": source_positions[1:],
+                "source_row_count": len(source_positions),
+                "normalized_group_id": (
+                    group["normalized_group_id"] if group else None
+                ),
+                "normalized_review": normalized_review,
+            }
+        )
+
+    provenance = pd.DataFrame(
+        provenance_rows,
+        columns=[
+            "retained_row_position",
+            "source_row_positions",
+            "removed_row_positions",
+            "source_row_count",
+            "normalized_group_id",
+            "normalized_review",
+        ],
+    )
+    source_rows_mapped = int(provenance["source_row_count"].sum())
+    removed_row_count = len(removed_positions)
+    reconciliation_passed = (
+        len(frame) == len(merged) + removed_row_count
+        and source_rows_mapped == len(frame)
+        and len(provenance) == len(merged)
+    )
+    report = {
+        "input_row_count": len(frame),
+        "output_row_count": len(merged),
+        "removed_row_count": removed_row_count,
+        "merged_group_count": audit["consistent_group_count"],
+        "provenance_row_count": len(provenance),
+        "source_rows_mapped": source_rows_mapped,
+        "reconciliation_passed": reconciliation_passed,
+    }
+    return NormalizedMergeResult(merged, provenance, report)
+
+
 def find_exact_duplicate_groups(frame: pd.DataFrame) -> pd.DataFrame:
     columns = ["duplicate_group_id", "group_size", "row_position"]
     working = frame.reset_index(drop=True)
