@@ -40,6 +40,8 @@ audit:
   output_dir: artifacts/audit
 
 preprocessing:
+  processed_output_dir: data/processed
+  provenance_output_dir: data/interim/provenance
   common:
     unicode_form: NFKC
     collapse_whitespace: true
