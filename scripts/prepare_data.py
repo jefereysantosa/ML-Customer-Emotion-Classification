@@ -3,7 +3,7 @@ from pathlib import Path
 
 from customer_emotion.data.audit import load_dataset
 from customer_emotion.data.clean import deduplicate_dataset
-from customer_emotion.data.schema import validate_emotions, validate_schema
+from customer_emotion.data.schema import validate_dataset
 from customer_emotion.settings import load_config
 
 
@@ -14,8 +14,7 @@ def main() -> None:
 
     config = load_config(args.config)
     frame = load_dataset(config["dataset"]["raw_path"])
-    validate_schema(frame)
-    validate_emotions(frame)
+    validate_dataset(frame, config)
     result = deduplicate_dataset(frame)
 
     processed_dir = Path("data/processed")
