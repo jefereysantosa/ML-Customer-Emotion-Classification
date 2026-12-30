@@ -16,6 +16,7 @@ from customer_emotion.constants import (
     TARGET_COLUMN,
     TEXT_COLUMN,
 )
+from customer_emotion.data.clean import build_exact_duplicate_audit
 from customer_emotion.data.text_audit import (
     build_review_length_audit,
     build_slang_short_review_audit,
@@ -306,6 +307,7 @@ def build_audit_report(
         ),
         "text_style": build_text_style_audit(frame, text_column, text_style_top_n),
         "slang_short_reviews": build_slang_short_review_audit(frame, text_column),
+        "exact_duplicates": build_exact_duplicate_audit(frame),
     }
     if file_metadata is not None:
         report["source_file"] = file_metadata
@@ -363,6 +365,15 @@ def write_audit_report(report: dict[str, Any], output_dir: str | Path) -> None:
         for candidate in slang_short["slang"]["candidates"]
     ]
     short_rows = slang_short["short_reviews"]["examples"]
+    duplicate_rows = [
+        {
+            "duplicate_group_id": group["duplicate_group_id"],
+            "group_size": group["group_size"],
+            "row_position": row_position,
+        }
+        for group in report["exact_duplicates"]["groups"]
+        for row_position in group["row_positions"]
+    ]
     association = report["rating_emotion_association"]
     rating_summary_rows = [
         {
@@ -461,6 +472,14 @@ def write_audit_report(report: dict[str, Any], output_dir: str | Path) -> None:
         ],
     ).to_csv(
         output_path / "short_review_examples.csv",
+        index=False,
+        lineterminator="\n",
+    )
+    pd.DataFrame(
+        duplicate_rows,
+        columns=["duplicate_group_id", "group_size", "row_position"],
+    ).to_csv(
+        output_path / "exact_duplicate_groups.csv",
         index=False,
         lineterminator="\n",
     )

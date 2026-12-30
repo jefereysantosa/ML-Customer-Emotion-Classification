@@ -64,6 +64,7 @@ class AuditPipelineTest(unittest.TestCase):
             self.assertTrue((output_dir / "text_character_frequencies.csv").is_file())
             self.assertTrue((output_dir / "slang_candidates.csv").is_file())
             self.assertTrue((output_dir / "short_review_examples.csv").is_file())
+            self.assertTrue((output_dir / "exact_duplicate_groups.csv").is_file())
             report = json.loads(report_path.read_text(encoding="utf-8"))
             self.assertEqual(report["structure"]["row_count"], len(EMOTIONS))
             self.assertEqual(
@@ -148,6 +149,12 @@ class AuditPipelineTest(unittest.TestCase):
             self.assertEqual(short_reviews["character_count"].sum(), 6 * len(EMOTIONS))
             self.assertEqual(short_reviews["word_count"].sum(), len(EMOTIONS))
             self.assertTrue(report["slang_short_reviews"]["slang"]["candidate_only"])
+            duplicate_groups = pd.read_csv(output_dir / "exact_duplicate_groups.csv")
+            self.assertEqual(
+                list(duplicate_groups.columns),
+                ["duplicate_group_id", "group_size", "row_position"],
+            )
+            self.assertTrue(duplicate_groups.empty)
 
 
 if __name__ == "__main__":
