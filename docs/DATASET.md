@@ -5,11 +5,23 @@
 - **Nama:** Product Reviews Dataset for Emotions Classification Tasks - Indonesian (PRDECT-ID) Dataset
 - **Versi:** 1
 - **Pencipta:** Sutoyo, R., Chowanda, A., Achmad, S., Andangsari, E. W., Isa, S. M., Soetandar, J. P., Andres, J. R., Richard, R., Hadiwijaya, M. A., Andrews, D., & Pirdaus, F. P.
-- **Repositori:** https://data.mendeley.com/datasets/574v66hf2v/1
-- **Lisensi:** Creative Commons Attribution 4.0 International (CC BY 4.0)
-- **Artikel:** Sutoyo dkk. (2022), *PRDECT-ID: Indonesian product reviews dataset for emotions classification tasks*, Data in Brief, 44, 108554. https://doi.org/10.1016/j.dib.2022.108554
+- **Repositori:** [Mendeley Data](https://data.mendeley.com/datasets/574v66hf2v/1)
+- **DOI dataset:** [10.17632/574v66hf2v.1](https://doi.org/10.17632/574v66hf2v.1)
+- **Tanggal publikasi:** 19 Mei 2022
+- **Lisensi:** [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/)
+- **Artikel terkait:** Sutoyo dkk. (2022), *PRDECT-ID: Indonesian product reviews dataset for emotions classification tasks*, Data in Brief, 44, 108554. [https://doi.org/10.1016/j.dib.2022.108554](https://doi.org/10.1016/j.dib.2022.108554)
 
-Setiap luaran yang menggunakan atau mengadaptasi dataset harus mempertahankan atribusi pencipta, tautan sumber, dan lisensi. Data diperoleh dari repositori resmi, bukan scraping Tokopedia.
+DOI `10.17632/574v66hf2v.1` merujuk pada dataset versi 1, sedangkan DOI `10.1016/j.dib.2022.108554` merujuk pada artikel Data in Brief.
+
+### Sitasi dataset
+
+> Sutoyo, R., Chowanda, A., Achmad, S., Andangsari, E. W., Isa, S. M., Soetandar, J. P., Andres, J. R., Richard, R., Hadiwijaya, M. A., Andrews, D., & Pirdaus, F. P. (2022). *Product Reviews Dataset for Emotions Classification Tasks - Indonesian (PRDECT-ID) Dataset* (Versi 1) [Set data]. Mendeley Data. https://doi.org/10.17632/574v66hf2v.1
+
+### Teks atribusi
+
+> PRDECT-ID Dataset versi 1 oleh Sutoyo dkk. (2022), melalui Mendeley Data, https://doi.org/10.17632/574v66hf2v.1, digunakan berdasarkan lisensi Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/.
+
+Setiap luaran yang menggunakan atau mengadaptasi dataset harus mempertahankan atribusi pencipta, tautan sumber atau DOI dataset, dan lisensi. Hasil adaptasi juga harus menjelaskan perubahan yang dilakukan. Data diperoleh dari repositori resmi, bukan scraping Tokopedia.
 
 ## Berkas dan pemeriksaan awal
 
