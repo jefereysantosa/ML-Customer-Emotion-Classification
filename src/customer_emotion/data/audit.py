@@ -12,6 +12,7 @@ from customer_emotion.constants import (
     CATEGORICAL_METADATA_COLUMNS,
     EMOTIONS,
     NUMERIC_COLUMNS,
+    RATING_COLUMN,
     TARGET_COLUMN,
 )
 
@@ -196,6 +197,80 @@ def build_metadata_distribution(
     return {"row_count": len(frame), "columns": column_reports}
 
 
+def build_rating_emotion_association(
+    frame: pd.DataFrame,
+    labels: Iterable[str] = EMOTIONS,
+    rating_column: str = RATING_COLUMN,
+    label_column: str = TARGET_COLUMN,
+) -> dict[str, Any]:
+    required_columns = (rating_column, label_column)
+    missing_columns = sorted(set(required_columns) - set(frame.columns))
+    if missing_columns:
+        raise ValueError(f"Kolom asosiasi rating-emosi tidak ditemukan: {missing_columns}")
+
+    expected_labels = tuple(labels)
+    label_series = frame[label_column]
+    unexpected_labels = sorted(set(label_series.dropna()) - set(expected_labels))
+    if unexpected_labels:
+        raise ValueError(f"Label emosi tidak dikenal: {unexpected_labels}")
+
+    original_ratings = frame[rating_column]
+    numeric_ratings = pd.to_numeric(original_ratings, errors="coerce")
+    finite_mask = numeric_ratings.notna() & np.isfinite(numeric_ratings)
+    emotion_reports: dict[str, Any] = {}
+
+    for emotion in expected_labels:
+        emotion_mask = label_series.eq(emotion)
+        emotion_original = original_ratings[emotion_mask]
+        emotion_numeric = numeric_ratings[emotion_mask]
+        emotion_finite_mask = emotion_numeric.notna() & np.isfinite(emotion_numeric)
+        valid_ratings = emotion_numeric[emotion_finite_mask]
+        valid_count = len(valid_ratings)
+        rating_counts = valid_ratings.value_counts().sort_index()
+        distribution = [
+            {
+                "rating": float(rating),
+                "count": int(count),
+                "percentage_within_emotion": (
+                    float(count / valid_count * 100) if valid_count else 0.0
+                ),
+            }
+            for rating, count in rating_counts.items()
+        ]
+        emotion_reports[emotion] = {
+            "row_count": int(emotion_mask.sum()),
+            "valid_rating_count": valid_count,
+            "missing_rating_count": int(emotion_original.isna().sum()),
+            "non_numeric_rating_count": int(
+                (emotion_original.notna() & emotion_numeric.isna()).sum()
+            ),
+            "non_finite_rating_count": int(
+                (emotion_numeric.notna() & ~np.isfinite(emotion_numeric)).sum()
+            ),
+            "mean": float(valid_ratings.mean()) if valid_count else None,
+            "median": float(valid_ratings.median()) if valid_count else None,
+            "min": float(valid_ratings.min()) if valid_count else None,
+            "max": float(valid_ratings.max()) if valid_count else None,
+            "rating_distribution": distribution,
+        }
+
+    return {
+        "rating_column": rating_column,
+        "label_column": label_column,
+        "row_count": len(frame),
+        "valid_pair_count": int((finite_mask & label_series.notna()).sum()),
+        "missing_rating_count": int(original_ratings.isna().sum()),
+        "non_numeric_rating_count": int(
+            (original_ratings.notna() & numeric_ratings.isna()).sum()
+        ),
+        "non_finite_rating_count": int(
+            (numeric_ratings.notna() & ~np.isfinite(numeric_ratings)).sum()
+        ),
+        "missing_emotion_count": int(label_series.isna().sum()),
+        "emotions": emotion_reports,
+    }
+
+
 def build_audit_report(
     frame: pd.DataFrame,
     numeric_columns: Iterable[str] = NUMERIC_COLUMNS,
@@ -203,12 +278,14 @@ def build_audit_report(
     emotion_labels: Iterable[str] = EMOTIONS,
     metadata_columns: Iterable[str] = CATEGORICAL_METADATA_COLUMNS,
 ) -> dict[str, Any]:
+    emotion_labels = tuple(emotion_labels)
     report: dict[str, Any] = {
         "schema_version": 1,
         "structure": build_structural_audit(frame),
         "numeric_ranges": build_numeric_range_audit(frame, numeric_columns),
         "emotion_distribution": build_emotion_distribution(frame, emotion_labels),
         "metadata_distribution": build_metadata_distribution(frame, metadata_columns),
+        "rating_emotion_association": build_rating_emotion_association(frame, emotion_labels),
     }
     if file_metadata is not None:
         report["source_file"] = file_metadata
@@ -243,6 +320,23 @@ def write_audit_report(report: dict[str, Any], output_dir: str | Path) -> None:
         for column, column_report in report["metadata_distribution"]["columns"].items()
         for value_report in column_report["values"]
     ]
+    association = report["rating_emotion_association"]
+    rating_summary_rows = [
+        {
+            "emotion": emotion,
+            **{
+                key: value
+                for key, value in emotion_report.items()
+                if key != "rating_distribution"
+            },
+        }
+        for emotion, emotion_report in association["emotions"].items()
+    ]
+    rating_distribution_rows = [
+        {"emotion": emotion, **rating_report}
+        for emotion, emotion_report in association["emotions"].items()
+        for rating_report in emotion_report["rating_distribution"]
+    ]
     pd.DataFrame(structural_rows).to_csv(
         output_path / "structural_audit.csv",
         index=False,
@@ -260,6 +354,16 @@ def write_audit_report(report: dict[str, Any], output_dir: str | Path) -> None:
     )
     pd.DataFrame(metadata_rows).to_csv(
         output_path / "metadata_distribution.csv",
+        index=False,
+        lineterminator="\n",
+    )
+    pd.DataFrame(rating_summary_rows).to_csv(
+        output_path / "rating_emotion_summary.csv",
+        index=False,
+        lineterminator="\n",
+    )
+    pd.DataFrame(rating_distribution_rows).to_csv(
+        output_path / "rating_emotion_distribution.csv",
         index=False,
         lineterminator="\n",
     )

@@ -17,6 +17,7 @@ class AuditReportTest(unittest.TestCase):
                 "Emotion": pd.Series(["Happy", "Love", None], dtype="object"),
                 "Category": ["Beauty", "Fashion", "Beauty"],
                 "Location": ["Jakarta", None, ""],
+                "Customer Rating": [5, 4, None],
             }
         )
 
@@ -33,7 +34,7 @@ class AuditReportTest(unittest.TestCase):
         self.assertEqual(report["schema_version"], 1)
         self.assertEqual(report["source_file"]["file_name"], "ulasan.csv")
         self.assertEqual(report["structure"]["row_count"], 3)
-        self.assertEqual(report["structure"]["missing_values"]["total_null_values"], 4)
+        self.assertEqual(report["structure"]["missing_values"]["total_null_values"], 5)
         self.assertEqual(report["structure"]["missing_values"]["total_blank_strings"], 2)
         self.assertEqual(report["numeric_ranges"]["columns"]["Price"]["min"], 100.0)
         self.assertEqual(report["numeric_ranges"]["columns"]["Price"]["max"], 200.0)
@@ -44,6 +45,10 @@ class AuditReportTest(unittest.TestCase):
         self.assertEqual(category["observed_count"], 3)
         self.assertEqual(category["values"][0]["value"], "Beauty")
         self.assertEqual(category["values"][0]["count"], 2)
+        association = report["rating_emotion_association"]
+        self.assertEqual(association["valid_pair_count"], 2)
+        self.assertEqual(association["emotions"]["Happy"]["mean"], 5.0)
+        self.assertEqual(association["emotions"]["Love"]["mean"], 4.0)
 
     def test_writes_json_and_csv_reports_to_nested_directory(self) -> None:
         report = self.build_report()

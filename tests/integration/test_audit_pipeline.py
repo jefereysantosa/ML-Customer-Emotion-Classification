@@ -57,6 +57,8 @@ class AuditPipelineTest(unittest.TestCase):
             self.assertTrue((output_dir / "numeric_range_audit.csv").is_file())
             self.assertTrue((output_dir / "emotion_distribution.csv").is_file())
             self.assertTrue((output_dir / "metadata_distribution.csv").is_file())
+            self.assertTrue((output_dir / "rating_emotion_summary.csv").is_file())
+            self.assertTrue((output_dir / "rating_emotion_distribution.csv").is_file())
             report = json.loads(report_path.read_text(encoding="utf-8"))
             self.assertEqual(report["structure"]["row_count"], len(EMOTIONS))
             self.assertEqual(
@@ -77,6 +79,16 @@ class AuditPipelineTest(unittest.TestCase):
             )
             self.assertEqual(set(metadata["metadata_column"]), {"Category", "Location"})
             self.assertEqual(metadata["count"].sum(), 2 * len(EMOTIONS))
+            rating_summary = pd.read_csv(output_dir / "rating_emotion_summary.csv")
+            self.assertEqual(len(rating_summary), len(EMOTIONS))
+            self.assertEqual(rating_summary["valid_rating_count"].sum(), len(EMOTIONS))
+            self.assertEqual(set(rating_summary["emotion"]), set(EMOTIONS))
+            rating_distribution = pd.read_csv(output_dir / "rating_emotion_distribution.csv")
+            self.assertEqual(
+                list(rating_distribution.columns),
+                ["emotion", "rating", "count", "percentage_within_emotion"],
+            )
+            self.assertEqual(rating_distribution["count"].sum(), len(EMOTIONS))
 
 
 if __name__ == "__main__":
