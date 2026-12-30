@@ -3,6 +3,35 @@ from typing import Any
 
 import pandas as pd
 
+from customer_emotion.constants import TEXT_COLUMN
+from customer_emotion.preprocessing.text import normalize_for_deduplication
+
+
+def add_normalized_review(
+    frame: pd.DataFrame,
+    text_column: str = TEXT_COLUMN,
+    normalized_column: str = "normalized_review",
+) -> pd.DataFrame:
+    if text_column not in frame.columns:
+        raise ValueError(f"Kolom teks tidak ditemukan: {text_column}")
+    if normalized_column in frame.columns:
+        raise ValueError(f"Kolom normalisasi sudah ada: {normalized_column}")
+
+    normalized_values = []
+    for row_position, value in enumerate(frame[text_column]):
+        if pd.isna(value):
+            normalized_values.append(pd.NA)
+        elif isinstance(value, str):
+            normalized_values.append(normalize_for_deduplication(value))
+        else:
+            raise TypeError(
+                f"Teks ulasan harus string atau null pada posisi baris {row_position}."
+            )
+
+    result = frame.copy()
+    result[normalized_column] = pd.array(normalized_values, dtype="string")
+    return result
+
 
 def find_exact_duplicate_groups(frame: pd.DataFrame) -> pd.DataFrame:
     columns = ["duplicate_group_id", "group_size", "row_position"]
