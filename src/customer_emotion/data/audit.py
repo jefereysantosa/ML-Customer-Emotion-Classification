@@ -1,4 +1,5 @@
 import hashlib
+import json
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -109,9 +110,47 @@ def build_numeric_range_audit(
     return {"row_count": len(frame), "columns": column_reports}
 
 
-def build_audit_report(frame: pd.DataFrame) -> dict[str, Any]:
-    raise NotImplementedError("Implementasi audit 11 atribut dan EDA: minggu 2.")
+def build_audit_report(
+    frame: pd.DataFrame,
+    numeric_columns: Iterable[str] = NUMERIC_COLUMNS,
+    file_metadata: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    report: dict[str, Any] = {
+        "schema_version": 1,
+        "structure": build_structural_audit(frame),
+        "numeric_ranges": build_numeric_range_audit(frame, numeric_columns),
+    }
+    if file_metadata is not None:
+        report["source_file"] = file_metadata
+    return report
 
 
 def write_audit_report(report: dict[str, Any], output_dir: str | Path) -> None:
-    raise NotImplementedError("Implementasi artefak audit: minggu 2.")
+    output_path = Path(output_dir)
+    output_path.mkdir(parents=True, exist_ok=True)
+    payload = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
+    (output_path / "audit_report.json").write_text(f"{payload}\n", encoding="utf-8")
+
+    structure = report["structure"]
+    structural_rows = [
+        {
+            "column": column,
+            "data_type": structure["data_types"][column],
+            **column_report,
+        }
+        for column, column_report in structure["missing_values"]["columns"].items()
+    ]
+    numeric_rows = [
+        {"column": column, **column_report}
+        for column, column_report in report["numeric_ranges"]["columns"].items()
+    ]
+    pd.DataFrame(structural_rows).to_csv(
+        output_path / "structural_audit.csv",
+        index=False,
+        lineterminator="\n",
+    )
+    pd.DataFrame(numeric_rows).to_csv(
+        output_path / "numeric_range_audit.csv",
+        index=False,
+        lineterminator="\n",
+    )

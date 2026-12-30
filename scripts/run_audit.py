@@ -1,7 +1,12 @@
 import argparse
 from pathlib import Path
 
-from customer_emotion.data.audit import build_audit_report, load_dataset, write_audit_report
+from customer_emotion.data.audit import (
+    build_audit_report,
+    inspect_dataset_file,
+    load_dataset,
+    write_audit_report,
+)
 from customer_emotion.data.schema import validate_dataset
 from customer_emotion.settings import load_config
 
@@ -12,9 +17,11 @@ def main() -> None:
     args = parser.parse_args()
 
     config = load_config(args.config)
-    frame = load_dataset(config["dataset"]["raw_path"])
+    dataset_path = config["dataset"]["raw_path"]
+    frame = load_dataset(dataset_path)
     validate_dataset(frame, config)
-    report = build_audit_report(frame)
+    file_metadata = inspect_dataset_file(dataset_path)
+    report = build_audit_report(frame, file_metadata=file_metadata)
     write_audit_report(report, "artifacts/audit")
 
 

@@ -1,0 +1,68 @@
+import hashlib
+import json
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import pandas as pd
+import yaml
+
+from customer_emotion.constants import EMOTIONS, NUMERIC_COLUMNS, REQUIRED_COLUMNS
+from customer_emotion.settings import load_config
+
+
+class AuditPipelineTest(unittest.TestCase):
+    def test_run_audit_writes_serialized_reports(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        with TemporaryDirectory() as temporary_directory:
+            workspace = Path(temporary_directory)
+            dataset_path = workspace / "reviews.csv"
+            frame = pd.DataFrame(
+                [{column: "contoh" for column in REQUIRED_COLUMNS} for _ in EMOTIONS]
+            )
+            frame["Emotion"] = list(EMOTIONS)
+            for column in NUMERIC_COLUMNS:
+                frame[column] = [1, 2, 3, 4, 5]
+            frame.to_csv(dataset_path, index=False)
+
+            config = load_config(root / "configs" / "config.yaml")
+            config["dataset"]["raw_path"] = str(dataset_path)
+            config["dataset"]["expected_rows"] = len(frame)
+            config_path = workspace / "config.yaml"
+            config_path.write_text(
+                yaml.safe_dump(config, sort_keys=False, allow_unicode=True),
+                encoding="utf-8",
+            )
+
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(root / "scripts" / "run_audit.py"),
+                    "--config",
+                    str(config_path),
+                ],
+                cwd=workspace,
+                capture_output=True,
+                text=True,
+                timeout=60,
+                check=False,
+            )
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            output_dir = workspace / "artifacts" / "audit"
+            report_path = output_dir / "audit_report.json"
+            self.assertTrue((output_dir / "structural_audit.csv").is_file())
+            self.assertTrue((output_dir / "numeric_range_audit.csv").is_file())
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            self.assertEqual(report["structure"]["row_count"], len(EMOTIONS))
+            self.assertEqual(
+                report["source_file"]["sha256"],
+                hashlib.sha256(dataset_path.read_bytes()).hexdigest(),
+            )
+            self.assertEqual(set(report["numeric_ranges"]["columns"]), set(NUMERIC_COLUMNS))
+
+
+if __name__ == "__main__":
+    unittest.main()
