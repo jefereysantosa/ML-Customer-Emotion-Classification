@@ -16,7 +16,10 @@ from customer_emotion.constants import (
     TARGET_COLUMN,
     TEXT_COLUMN,
 )
-from customer_emotion.data.text_audit import build_review_length_audit
+from customer_emotion.data.text_audit import (
+    build_review_length_audit,
+    build_token_frequency_audit,
+)
 
 
 def load_dataset(path: str | Path) -> pd.DataFrame:
@@ -280,6 +283,8 @@ def build_audit_report(
     emotion_labels: Iterable[str] = EMOTIONS,
     metadata_columns: Iterable[str] = CATEGORICAL_METADATA_COLUMNS,
     text_column: str = TEXT_COLUMN,
+    token_ngram_sizes: Iterable[int] = (1, 2),
+    token_top_n: int = 50,
 ) -> dict[str, Any]:
     emotion_labels = tuple(emotion_labels)
     report: dict[str, Any] = {
@@ -290,6 +295,12 @@ def build_audit_report(
         "metadata_distribution": build_metadata_distribution(frame, metadata_columns),
         "rating_emotion_association": build_rating_emotion_association(frame, emotion_labels),
         "text_lengths": build_review_length_audit(frame, text_column),
+        "token_ngrams": build_token_frequency_audit(
+            frame,
+            text_column,
+            token_ngram_sizes,
+            token_top_n,
+        ),
     }
     if file_metadata is not None:
         report["source_file"] = file_metadata
@@ -327,6 +338,11 @@ def write_audit_report(report: dict[str, Any], output_dir: str | Path) -> None:
     length_rows = [
         {"metric": metric, **metric_report}
         for metric, metric_report in report["text_lengths"]["metrics"].items()
+    ]
+    ngram_rows = [
+        {"n": int(size), **ngram_report}
+        for size, size_report in report["token_ngrams"]["ngrams"].items()
+        for ngram_report in size_report
     ]
     association = report["rating_emotion_association"]
     rating_summary_rows = [
@@ -377,6 +393,11 @@ def write_audit_report(report: dict[str, Any], output_dir: str | Path) -> None:
     )
     pd.DataFrame(length_rows).to_csv(
         output_path / "review_length_summary.csv",
+        index=False,
+        lineterminator="\n",
+    )
+    pd.DataFrame(ngram_rows).to_csv(
+        output_path / "token_ngram_frequency.csv",
         index=False,
         lineterminator="\n",
     )

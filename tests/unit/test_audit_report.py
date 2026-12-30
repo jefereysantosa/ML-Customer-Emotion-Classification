@@ -53,6 +53,8 @@ class AuditReportTest(unittest.TestCase):
         self.assertEqual(report["text_lengths"]["null_review_count"], 1)
         self.assertEqual(report["text_lengths"]["blank_string_count"], 1)
         self.assertEqual(report["text_lengths"]["metrics"]["character_count"]["mean"], 5.0)
+        self.assertEqual(report["token_ngrams"]["total_token_count"], 1)
+        self.assertEqual(report["token_ngrams"]["ngrams"]["1"][0]["ngram"], "bagus")
 
     def test_writes_json_and_csv_reports_to_nested_directory(self) -> None:
         report = self.build_report()
