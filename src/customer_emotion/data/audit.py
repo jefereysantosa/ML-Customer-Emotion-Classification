@@ -14,7 +14,9 @@ from customer_emotion.constants import (
     NUMERIC_COLUMNS,
     RATING_COLUMN,
     TARGET_COLUMN,
+    TEXT_COLUMN,
 )
+from customer_emotion.data.text_audit import build_review_length_audit
 
 
 def load_dataset(path: str | Path) -> pd.DataFrame:
@@ -277,6 +279,7 @@ def build_audit_report(
     file_metadata: dict[str, Any] | None = None,
     emotion_labels: Iterable[str] = EMOTIONS,
     metadata_columns: Iterable[str] = CATEGORICAL_METADATA_COLUMNS,
+    text_column: str = TEXT_COLUMN,
 ) -> dict[str, Any]:
     emotion_labels = tuple(emotion_labels)
     report: dict[str, Any] = {
@@ -286,6 +289,7 @@ def build_audit_report(
         "emotion_distribution": build_emotion_distribution(frame, emotion_labels),
         "metadata_distribution": build_metadata_distribution(frame, metadata_columns),
         "rating_emotion_association": build_rating_emotion_association(frame, emotion_labels),
+        "text_lengths": build_review_length_audit(frame, text_column),
     }
     if file_metadata is not None:
         report["source_file"] = file_metadata
@@ -319,6 +323,10 @@ def write_audit_report(report: dict[str, Any], output_dir: str | Path) -> None:
         {"metadata_column": column, **value_report}
         for column, column_report in report["metadata_distribution"]["columns"].items()
         for value_report in column_report["values"]
+    ]
+    length_rows = [
+        {"metric": metric, **metric_report}
+        for metric, metric_report in report["text_lengths"]["metrics"].items()
     ]
     association = report["rating_emotion_association"]
     rating_summary_rows = [
@@ -364,6 +372,11 @@ def write_audit_report(report: dict[str, Any], output_dir: str | Path) -> None:
     )
     pd.DataFrame(rating_distribution_rows).to_csv(
         output_path / "rating_emotion_distribution.csv",
+        index=False,
+        lineterminator="\n",
+    )
+    pd.DataFrame(length_rows).to_csv(
+        output_path / "review_length_summary.csv",
         index=False,
         lineterminator="\n",
     )

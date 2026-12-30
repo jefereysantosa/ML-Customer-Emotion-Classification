@@ -13,7 +13,7 @@ class AuditReportTest(unittest.TestCase):
         self.frame = pd.DataFrame(
             {
                 "Price": pd.Series(["100", "200", None], dtype="object"),
-                "Review": pd.Series(["Bagus", None, ""], dtype="object"),
+                "Customer Review": pd.Series(["Bagus", None, ""], dtype="object"),
                 "Emotion": pd.Series(["Happy", "Love", None], dtype="object"),
                 "Category": ["Beauty", "Fashion", "Beauty"],
                 "Location": ["Jakarta", None, ""],
@@ -49,6 +49,10 @@ class AuditReportTest(unittest.TestCase):
         self.assertEqual(association["valid_pair_count"], 2)
         self.assertEqual(association["emotions"]["Happy"]["mean"], 5.0)
         self.assertEqual(association["emotions"]["Love"]["mean"], 4.0)
+        self.assertEqual(report["text_lengths"]["valid_review_count"], 1)
+        self.assertEqual(report["text_lengths"]["null_review_count"], 1)
+        self.assertEqual(report["text_lengths"]["blank_string_count"], 1)
+        self.assertEqual(report["text_lengths"]["metrics"]["character_count"]["mean"], 5.0)
 
     def test_writes_json_and_csv_reports_to_nested_directory(self) -> None:
         report = self.build_report()
@@ -67,7 +71,7 @@ class AuditReportTest(unittest.TestCase):
                 list(structural.columns),
                 ["column", "data_type", "null_count", "null_percentage", "blank_string_count"],
             )
-            review = structural.loc[structural["column"] == "Review"].iloc[0]
+            review = structural.loc[structural["column"] == "Customer Review"].iloc[0]
             self.assertEqual(review["null_count"], 1)
             self.assertEqual(review["blank_string_count"], 1)
             self.assertEqual(numeric.loc[0, "column"], "Price")
