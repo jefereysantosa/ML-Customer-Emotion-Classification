@@ -18,6 +18,7 @@ from customer_emotion.constants import (
 )
 from customer_emotion.data.text_audit import (
     build_review_length_audit,
+    build_text_style_audit,
     build_token_frequency_audit,
 )
 
@@ -285,6 +286,7 @@ def build_audit_report(
     text_column: str = TEXT_COLUMN,
     token_ngram_sizes: Iterable[int] = (1, 2),
     token_top_n: int = 50,
+    text_style_top_n: int = 30,
 ) -> dict[str, Any]:
     emotion_labels = tuple(emotion_labels)
     report: dict[str, Any] = {
@@ -301,6 +303,7 @@ def build_audit_report(
             token_ngram_sizes,
             token_top_n,
         ),
+        "text_style": build_text_style_audit(frame, text_column, text_style_top_n),
     }
     if file_metadata is not None:
         report["source_file"] = file_metadata
@@ -343,6 +346,14 @@ def write_audit_report(report: dict[str, Any], output_dir: str | Path) -> None:
         {"n": int(size), **ngram_report}
         for size, size_report in report["token_ngrams"]["ngrams"].items()
         for ngram_report in size_report
+    ]
+    text_style = report["text_style"]
+    character_rows = [
+        {"group": "non_ascii", **character_report}
+        for character_report in text_style["characters"]["non_ascii"]
+    ] + [
+        {"group": "punctuation", **character_report}
+        for character_report in text_style["punctuation"]["frequencies"]
     ]
     association = report["rating_emotion_association"]
     rating_summary_rows = [
@@ -398,6 +409,22 @@ def write_audit_report(report: dict[str, Any], output_dir: str | Path) -> None:
     )
     pd.DataFrame(ngram_rows).to_csv(
         output_path / "token_ngram_frequency.csv",
+        index=False,
+        lineterminator="\n",
+    )
+    pd.DataFrame(
+        character_rows,
+        columns=[
+            "group",
+            "character",
+            "codepoint",
+            "unicode_name",
+            "category",
+            "count",
+            "document_frequency",
+        ],
+    ).to_csv(
+        output_path / "text_character_frequencies.csv",
         index=False,
         lineterminator="\n",
     )

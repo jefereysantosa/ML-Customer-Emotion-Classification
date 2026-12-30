@@ -61,6 +61,7 @@ class AuditPipelineTest(unittest.TestCase):
             self.assertTrue((output_dir / "rating_emotion_distribution.csv").is_file())
             self.assertTrue((output_dir / "review_length_summary.csv").is_file())
             self.assertTrue((output_dir / "token_ngram_frequency.csv").is_file())
+            self.assertTrue((output_dir / "text_character_frequencies.csv").is_file())
             report = json.loads(report_path.read_text(encoding="utf-8"))
             self.assertEqual(report["structure"]["row_count"], len(EMOTIONS))
             self.assertEqual(
@@ -110,6 +111,24 @@ class AuditPipelineTest(unittest.TestCase):
             self.assertEqual(ngrams.loc[0, "ngram"], "contoh")
             self.assertEqual(ngrams.loc[0, "count"], len(EMOTIONS))
             self.assertEqual(ngrams.loc[0, "document_frequency"], len(EMOTIONS))
+            character_frequencies = pd.read_csv(output_dir / "text_character_frequencies.csv")
+            self.assertEqual(
+                list(character_frequencies.columns),
+                [
+                    "group",
+                    "character",
+                    "codepoint",
+                    "unicode_name",
+                    "category",
+                    "count",
+                    "document_frequency",
+                ],
+            )
+            self.assertTrue(character_frequencies.empty)
+            self.assertEqual(
+                report["text_style"]["capitalization"]["lowercase_character_count"],
+                6 * len(EMOTIONS),
+            )
 
 
 if __name__ == "__main__":
