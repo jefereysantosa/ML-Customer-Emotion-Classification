@@ -259,6 +259,20 @@ def extract_ambiguous_reviews(
     return ambiguous
 
 
+def validate_conflict_group_count(
+    report: dict[str, Any],
+    expected_count: int,
+) -> None:
+    if expected_count < 0:
+        raise ValueError("Jumlah kelompok konflik yang diharapkan tidak boleh negatif.")
+    actual_count = report["conflict_group_count"]
+    if actual_count != expected_count:
+        raise ValueError(
+            f"Jumlah kelompok konflik {actual_count}, seharusnya {expected_count}. "
+            "Periksa versi data dan normalisasi case folding/whitespace."
+        )
+
+
 @dataclass(frozen=True)
 class AmbiguousReviewResult:
     reviews: pd.DataFrame
@@ -270,11 +284,17 @@ def write_ambiguous_reviews(
     output_dir: str | Path,
     normalized_column: str = "normalized_review",
     label_column: str = TARGET_COLUMN,
+    expected_conflict_groups: int | None = None,
 ) -> AmbiguousReviewResult:
-    output_path = Path(output_dir)
-    output_path.mkdir(parents=True, exist_ok=True)
     ambiguous = extract_ambiguous_reviews(frame, normalized_column, label_column)
     report = build_conflict_audit(frame, normalized_column, label_column)
+    if expected_conflict_groups is not None:
+        validate_conflict_group_count(report, expected_conflict_groups)
+        report["expected_conflict_group_count"] = expected_conflict_groups
+        report["matches_expected_conflict_group_count"] = True
+
+    output_path = Path(output_dir)
+    output_path.mkdir(parents=True, exist_ok=True)
     ambiguous.to_csv(output_path / "ambiguous_reviews.csv", index=False)
     payload = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
     (output_path / "ambiguous_summary.json").write_text(
