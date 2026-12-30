@@ -160,6 +160,50 @@ Proposal mencatat **27 kelompok konflik label** pada `PRDECT-ID Dataset.csv`. Im
 
 Pembersihan ditetapkan sebelum pembagian akhir. Deduplikasi global dilakukan sebelum cross-validation agar teks identik tidak melintasi fold. Pengendalian ini hanya mencakup duplikasi persis setelah normalisasi yang ditetapkan, bukan near-duplicate semantik.
 
+## Hasil audit dan preprocessing aktual
+
+Hasil berikut diverifikasi pada CSV resmi PRDECT-ID versi 1 dengan SHA-256 `1dfdde6bb169ad57aab4211ecf45a75a4111b774ab43932f6d39c349bfd92bde`.
+
+### Kualitas data dan rekonsiliasi
+
+- Dataset memiliki 5.400 observasi dan 11 atribut.
+- Audit menemukan 0 null values dan 0 blank strings.
+- Terdapat 6 grup exact duplicate dengan 7 observasi redundan.
+- Exact deduplication menghasilkan 5.393 observasi.
+- Penggabungan normalized review berlabel konsisten mereduksi 75 observasi dan menghasilkan 5.318 observasi.
+- Terdapat 27 grup konflik yang mencakup 57 observasi.
+- Pengeluaran grup ambigu menghasilkan 5.261 observasi without_ambiguous.
+- Seluruh 17 integrity checks lulus. Dua eksekusi pada data yang sama menghasilkan keluaran deterministik.
+
+| Tahap | Observasi | Reduksi dari tahap sebelumnya |
+|---|---:|---:|
+| Raw tervalidasi | 5.400 | — |
+| Setelah exact deduplication | 5.393 | 7 |
+| Setelah normalized deduplication | 5.318 | 75 |
+| Without ambiguous | 5.261 | 57 |
+
+Total reduksi dari raw hingga without_ambiguous adalah 139 observasi. Kolom `normalized_review` pada varian hasil preprocessing adalah kunci audit/deduplikasi, bukan target atau tambahan fitur metadata.
+
+### Distribusi emosi per varian
+
+| Emosi | Raw | Deduplicated | Without ambiguous |
+|---|---:|---:|---:|
+| Happy | 1.770 | 1.749 | 1.746 |
+| Love | 809 | 797 | 793 |
+| Anger | 699 | 682 | 664 |
+| Fear | 920 | 907 | 890 |
+| Sadness | 1.202 | 1.183 | 1.168 |
+| **Total** | **5.400** | **5.318** | **5.261** |
+
+Hash setiap varian, provenance, dan laporan lengkap tersedia pada `data/processed/variant_manifest.json` serta `data/processed/preprocessing_report.json`. Detail grup konflik tersedia pada `data/interim/ambiguous_summary.json`.
+
 ## Batas interpretasi
 
-Pengumpulan PRDECT-ID dilakukan secara selektif untuk memperoleh distribusi label. Distribusi emosi dataset tidak dapat digeneralisasi sebagai distribusi seluruh pelanggan Tokopedia. Konflik label dan perbedaan antara ekspresi emosi pada teks dengan kondisi afektif sebenarnya harus dilaporkan.
+- Pengumpulan PRDECT-ID dilakukan secara selektif untuk memperoleh distribusi label. Distribusi emosi dataset tidak dapat digeneralisasi sebagai distribusi seluruh pelanggan Tokopedia.
+- Deduplikasi hanya mencakup duplikat baris penuh dan teks identik setelah case folding serta whitespace normalization. Near-duplicate semantik tidak dianggap selesai oleh aturan ini.
+- Kebijakan `keep_first` mempertahankan observasi pertama untuk konsistensi dan reproduksibilitas; kebijakan tersebut bukan bukti bahwa observasi pertama memiliki kualitas atau metadata terbaik. Seluruh asal observasi tetap tersedia pada provenance.
+- Konflik label tidak dipaksakan menjadi satu label. Konflik tetap berada pada varian deduplicated dan hanya dikeluarkan pada varian without_ambiguous untuk ablasi.
+- Kandidat slang dari heuristik adalah bahan review, bukan kamus atau aturan preprocessing final.
+- Audit dan EDA global bersifat deskriptif. Normalisasi fitur, kosakata, TF-IDF, feature selection, dan tuning model tetap harus di-fit hanya pada data latih setiap fold.
+- Hasil preprocessing bukan metrik performa model. Generalisasi model baru dapat dinilai setelah evaluasi sesuai proposal, dengan Group Split tetap bersyarat.
+- Prediksi maupun EDA merepresentasikan ekspresi emosi dalam teks, bukan kondisi psikologis atau karakter penulis.

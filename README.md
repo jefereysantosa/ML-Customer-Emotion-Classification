@@ -6,7 +6,7 @@ Acuan utama implementasi adalah [proposal final Group 8](docs/proposal/Proposal%
 
 ## Status pengerjaan
 
-Workspace saat ini berisi kerangka proyek, kontrak modul, konfigurasi eksperimen, pengujian fondasi, dan alur kerja tim. Audit data, pelatihan kandidat, evaluasi, pemilihan model final, dan integrasi inferensi dilaksanakan bertahap sesuai [rencana tim](docs/TEAM_PLAN.md). Belum ada hasil metrik atau model final pada tahap ini.
+Workspace saat ini mencakup pipeline audit, EDA, preprocessing, dan pengujian integritas yang telah dijalankan pada PRDECT-ID resmi. Hasil pembersihan menghasilkan 5.318 observasi deduplicated dan 5.261 observasi without_ambiguous, dengan 27 grup konflik yang terdokumentasi. Rinciannya tersedia di [hasil aktual dataset](docs/DATASET.md#hasil-audit-dan-preprocessing-aktual). Pelatihan kandidat, evaluasi, pemilihan model final, dan integrasi inferensi menjadi tahap berikutnya; belum ada metrik performa atau model final.
 
 ## Tujuan penggunaan
 
