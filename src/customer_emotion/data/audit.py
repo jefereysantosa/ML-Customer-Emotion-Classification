@@ -8,7 +8,12 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from customer_emotion.constants import EMOTIONS, NUMERIC_COLUMNS, TARGET_COLUMN
+from customer_emotion.constants import (
+    CATEGORICAL_METADATA_COLUMNS,
+    EMOTIONS,
+    NUMERIC_COLUMNS,
+    TARGET_COLUMN,
+)
 
 
 def load_dataset(path: str | Path) -> pd.DataFrame:
@@ -147,17 +152,63 @@ def build_emotion_distribution(
     }
 
 
+def build_metadata_distribution(
+    frame: pd.DataFrame,
+    columns: Iterable[str] = CATEGORICAL_METADATA_COLUMNS,
+) -> dict[str, Any]:
+    metadata_columns = tuple(columns)
+    missing_columns = sorted(set(metadata_columns) - set(frame.columns))
+    if missing_columns:
+        raise ValueError(f"Kolom metadata tidak ditemukan: {missing_columns}")
+
+    column_reports: dict[str, Any] = {}
+    for column in metadata_columns:
+        series = frame[column]
+        non_null = series.dropna()
+        blank_mask = non_null.map(
+            lambda value: isinstance(value, str) and not value.strip()
+        )
+        observed = non_null[~blank_mask]
+        observed_count = len(observed)
+        counts = observed.value_counts()
+        sorted_counts = sorted(
+            counts.items(),
+            key=lambda item: (-int(item[1]), str(item[0])),
+        )
+        values = [
+            {
+                "value": str(value),
+                "count": int(count),
+                "percentage_of_observed": (
+                    float(count / observed_count * 100) if observed_count else 0.0
+                ),
+            }
+            for value, count in sorted_counts
+        ]
+        column_reports[column] = {
+            "null_count": int(series.isna().sum()),
+            "blank_string_count": int(blank_mask.sum()),
+            "observed_count": observed_count,
+            "unique_count": len(counts),
+            "values": values,
+        }
+
+    return {"row_count": len(frame), "columns": column_reports}
+
+
 def build_audit_report(
     frame: pd.DataFrame,
     numeric_columns: Iterable[str] = NUMERIC_COLUMNS,
     file_metadata: dict[str, Any] | None = None,
     emotion_labels: Iterable[str] = EMOTIONS,
+    metadata_columns: Iterable[str] = CATEGORICAL_METADATA_COLUMNS,
 ) -> dict[str, Any]:
     report: dict[str, Any] = {
         "schema_version": 1,
         "structure": build_structural_audit(frame),
         "numeric_ranges": build_numeric_range_audit(frame, numeric_columns),
         "emotion_distribution": build_emotion_distribution(frame, emotion_labels),
+        "metadata_distribution": build_metadata_distribution(frame, metadata_columns),
     }
     if file_metadata is not None:
         report["source_file"] = file_metadata
@@ -187,6 +238,11 @@ def write_audit_report(report: dict[str, Any], output_dir: str | Path) -> None:
         {"emotion": emotion, **class_report}
         for emotion, class_report in report["emotion_distribution"]["classes"].items()
     ]
+    metadata_rows = [
+        {"metadata_column": column, **value_report}
+        for column, column_report in report["metadata_distribution"]["columns"].items()
+        for value_report in column_report["values"]
+    ]
     pd.DataFrame(structural_rows).to_csv(
         output_path / "structural_audit.csv",
         index=False,
@@ -199,6 +255,11 @@ def write_audit_report(report: dict[str, Any], output_dir: str | Path) -> None:
     )
     pd.DataFrame(emotion_rows).to_csv(
         output_path / "emotion_distribution.csv",
+        index=False,
+        lineterminator="\n",
+    )
+    pd.DataFrame(metadata_rows).to_csv(
+        output_path / "metadata_distribution.csv",
         index=False,
         lineterminator="\n",
     )

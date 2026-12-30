@@ -56,6 +56,7 @@ class AuditPipelineTest(unittest.TestCase):
             self.assertTrue((output_dir / "structural_audit.csv").is_file())
             self.assertTrue((output_dir / "numeric_range_audit.csv").is_file())
             self.assertTrue((output_dir / "emotion_distribution.csv").is_file())
+            self.assertTrue((output_dir / "metadata_distribution.csv").is_file())
             report = json.loads(report_path.read_text(encoding="utf-8"))
             self.assertEqual(report["structure"]["row_count"], len(EMOTIONS))
             self.assertEqual(
@@ -69,6 +70,13 @@ class AuditPipelineTest(unittest.TestCase):
                 ["emotion", "count", "percentage_of_labeled"],
             )
             self.assertEqual(emotion["count"].sum(), len(EMOTIONS))
+            metadata = pd.read_csv(output_dir / "metadata_distribution.csv")
+            self.assertEqual(
+                list(metadata.columns),
+                ["metadata_column", "value", "count", "percentage_of_observed"],
+            )
+            self.assertEqual(set(metadata["metadata_column"]), {"Category", "Location"})
+            self.assertEqual(metadata["count"].sum(), 2 * len(EMOTIONS))
 
 
 if __name__ == "__main__":

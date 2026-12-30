@@ -5,6 +5,7 @@ RATING_COLUMN = "Customer Rating"
 SENTIMENT_COLUMN = "Sentiment"
 
 EMOTIONS = ("Happy", "Love", "Anger", "Fear", "Sadness")
+CATEGORICAL_METADATA_COLUMNS = ("Category", "Location")
 NUMERIC_COLUMNS = (
     "Price",
     "Overall Rating",

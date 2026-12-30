@@ -15,6 +15,8 @@ class AuditReportTest(unittest.TestCase):
                 "Price": pd.Series(["100", "200", None], dtype="object"),
                 "Review": pd.Series(["Bagus", None, ""], dtype="object"),
                 "Emotion": pd.Series(["Happy", "Love", None], dtype="object"),
+                "Category": ["Beauty", "Fashion", "Beauty"],
+                "Location": ["Jakarta", None, ""],
             }
         )
 
@@ -25,19 +27,23 @@ class AuditReportTest(unittest.TestCase):
             file_metadata={"file_name": "ulasan.csv", "sha256": "abc123"},
         )
 
-    def test_combines_structural_numeric_and_file_audits(self) -> None:
+    def test_combines_audit_components(self) -> None:
         report = self.build_report()
 
         self.assertEqual(report["schema_version"], 1)
         self.assertEqual(report["source_file"]["file_name"], "ulasan.csv")
         self.assertEqual(report["structure"]["row_count"], 3)
-        self.assertEqual(report["structure"]["missing_values"]["total_null_values"], 3)
-        self.assertEqual(report["structure"]["missing_values"]["total_blank_strings"], 1)
+        self.assertEqual(report["structure"]["missing_values"]["total_null_values"], 4)
+        self.assertEqual(report["structure"]["missing_values"]["total_blank_strings"], 2)
         self.assertEqual(report["numeric_ranges"]["columns"]["Price"]["min"], 100.0)
         self.assertEqual(report["numeric_ranges"]["columns"]["Price"]["max"], 200.0)
         self.assertEqual(report["numeric_ranges"]["columns"]["Price"]["mean"], 150.0)
         self.assertEqual(report["emotion_distribution"]["classes"]["Happy"]["count"], 1)
         self.assertEqual(report["emotion_distribution"]["missing_label_count"], 1)
+        category = report["metadata_distribution"]["columns"]["Category"]
+        self.assertEqual(category["observed_count"], 3)
+        self.assertEqual(category["values"][0]["value"], "Beauty")
+        self.assertEqual(category["values"][0]["count"], 2)
 
     def test_writes_json_and_csv_reports_to_nested_directory(self) -> None:
         report = self.build_report()
