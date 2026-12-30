@@ -5,7 +5,18 @@ import pandas as pd
 
 
 def load_dataset(path: str | Path) -> pd.DataFrame:
-    raise NotImplementedError("Implementasi pemuatan dan validasi dataset: minggu 1.")
+    dataset_path = Path(path)
+    if dataset_path.suffix.lower() != ".csv":
+        raise ValueError(f"Dataset harus berupa file CSV: {dataset_path}")
+    if not dataset_path.is_file():
+        raise FileNotFoundError(f"Dataset tidak ditemukan: {dataset_path}")
+
+    try:
+        return pd.read_csv(dataset_path, encoding="utf-8-sig")
+    except pd.errors.EmptyDataError as error:
+        raise ValueError(f"Dataset kosong: {dataset_path}") from error
+    except UnicodeDecodeError as error:
+        raise ValueError(f"Dataset harus menggunakan encoding UTF-8: {dataset_path}") from error
 
 
 def build_audit_report(frame: pd.DataFrame) -> dict[str, Any]:
