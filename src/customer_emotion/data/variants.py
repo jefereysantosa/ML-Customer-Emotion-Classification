@@ -33,13 +33,16 @@ def build_deduplicated_data(
     text_column: str = TEXT_COLUMN,
     label_column: str = TARGET_COLUMN,
 ) -> DeduplicatedDataResult:
+    original_frame = frame.copy(deep=True)
     exact = reduce_exact_duplicates(frame)
     normalized = add_normalized_review(exact.deduplicated, text_column)
     merged = merge_consistent_normalized_reviews(normalized, label_column=label_column)
     conflicts = build_conflict_audit(merged.merged, label_column=label_column)
     total_removed_row_count = len(frame) - len(merged.merged)
+    input_unchanged = frame.equals(original_frame)
     reconciliation_passed = (
-        exact.report["reconciliation_passed"]
+        input_unchanged
+        and exact.report["reconciliation_passed"]
         and merged.report["reconciliation_passed"]
         and len(exact.deduplicated) == merged.report["input_row_count"]
         and len(frame) == len(merged.merged) + total_removed_row_count
@@ -49,6 +52,7 @@ def build_deduplicated_data(
         "after_exact_deduplication_row_count": len(exact.deduplicated),
         "output_row_count": len(merged.merged),
         "total_removed_row_count": total_removed_row_count,
+        "input_unchanged": input_unchanged,
         "exact_duplicates": exact.report,
         "normalized_merge": merged.report,
         "conflicts": conflicts,
@@ -92,6 +96,7 @@ def remove_ambiguous_reviews(
     normalized_column: str = "normalized_review",
     label_column: str = TARGET_COLUMN,
 ) -> WithoutAmbiguousResult:
+    original_frame = frame.copy(deep=True)
     conflict_report = build_conflict_audit(frame, normalized_column, label_column)
     ambiguous = extract_ambiguous_reviews(frame, normalized_column, label_column)
     removed_positions = {
@@ -107,11 +112,13 @@ def remove_ambiguous_reviews(
         label_column,
     )
     reconciliation_passed = (
-        len(frame) == len(without_ambiguous) + len(ambiguous)
+        frame.equals(original_frame)
+        and len(frame) == len(without_ambiguous) + len(ambiguous)
         and output_conflicts["conflict_group_count"] == 0
     )
     report = {
         "input_row_count": len(frame),
+        "input_unchanged": frame.equals(original_frame),
         "ambiguous_group_count": conflict_report["conflict_group_count"],
         "removed_row_count": len(ambiguous),
         "output_row_count": len(without_ambiguous),
@@ -136,6 +143,73 @@ def write_without_ambiguous(
         index=False,
     )
     return result
+
+
+def validate_processing_integrity(
+    frame: pd.DataFrame,
+    deduplicated: DeduplicatedDataResult,
+    without_ambiguous: WithoutAmbiguousResult,
+) -> dict[str, Any]:
+    deduplication = deduplicated.report
+    removal = without_ambiguous.report
+    after_exact_rows = deduplication["after_exact_deduplication_row_count"]
+    ambiguous_positions = [
+        int(position) for position in without_ambiguous.ambiguous["source_row_position"]
+    ]
+    checks = {
+        "deduplication_input_unchanged": deduplication["input_unchanged"],
+        "ambiguous_removal_input_unchanged": removal["input_unchanged"],
+        "deduplication_report_reconciliation": deduplication["reconciliation_passed"],
+        "ambiguous_removal_report_reconciliation": removal["reconciliation_passed"],
+        "exact_row_reconciliation": (
+            len(frame)
+            == after_exact_rows + deduplication["exact_duplicates"]["removed_row_count"]
+        ),
+        "normalized_row_reconciliation": (
+            after_exact_rows
+            == len(deduplicated.deduplicated)
+            + deduplication["normalized_merge"]["removed_row_count"]
+        ),
+        "ambiguous_row_reconciliation": (
+            len(deduplicated.deduplicated)
+            == len(without_ambiguous.without_ambiguous)
+            + len(without_ambiguous.ambiguous)
+        ),
+        "exact_provenance_reconciliation": (
+            len(deduplicated.exact_provenance) == after_exact_rows
+            and int(deduplicated.exact_provenance["source_row_count"].sum()) == len(frame)
+        ),
+        "normalized_provenance_reconciliation": (
+            len(deduplicated.normalized_provenance) == len(deduplicated.deduplicated)
+            and int(deduplicated.normalized_provenance["source_row_count"].sum())
+            == after_exact_rows
+        ),
+        "ambiguous_source_positions": (
+            len(set(ambiguous_positions)) == len(ambiguous_positions)
+            and all(
+                0 <= position < len(deduplicated.deduplicated)
+                for position in ambiguous_positions
+            )
+        ),
+        "output_row_counts_match_reports": (
+            deduplication["output_row_count"] == len(deduplicated.deduplicated)
+            and removal["output_row_count"] == len(without_ambiguous.without_ambiguous)
+        ),
+        "no_remaining_conflicts": removal["output_conflict_group_count"] == 0,
+    }
+    failed_checks = [name for name, passed in checks.items() if not passed]
+    if failed_checks:
+        raise ValueError(f"Integritas processing gagal: {failed_checks}")
+    return {
+        "passed": True,
+        "checks": checks,
+        "row_counts": {
+            "input": len(frame),
+            "after_exact_deduplication": after_exact_rows,
+            "deduplicated": len(deduplicated.deduplicated),
+            "without_ambiguous": len(without_ambiguous.without_ambiguous),
+        },
+    }
 
 
 def write_variant_manifest(
