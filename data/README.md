@@ -15,4 +15,4 @@ Isi direktori ini tidak disimpan ke Git. Struktur dan kontraknya:
 | `processed/variant_manifest.json` | Dimensi, distribusi, aturan, dan SHA-256 varian |
 | `external/` | Ulasan baru berlabel dan terkurasi untuk retraining manual |
 
-Jalankan `python scripts/prepare_data.py --config configs/config.yaml` dari root proyek untuk membuat ulang keluaran preprocessing. Ikuti `docs/DATASET.md` untuk sumber, lisensi, atribusi, skema, perintah lengkap, dan aturan pembersihan. Jangan menaruh kredensial atau data pribadi di direktori ini.
+Jalankan `python scripts/prepare_data.py --config configs/config.yaml` dari root proyek untuk membuat ulang keluaran preprocessing. Ikuti `docs/DATASET.md` untuk sumber, lisensi, atribusi, skema, perintah lengkap, dan aturan pembersihan. Bidang modeling wajib mengikuti `docs/MODELING_HANDOFF.md` untuk kontrak kolom, varian, hash, dan aturan splitting. Jangan menaruh kredensial atau data pribadi di direktori ini.

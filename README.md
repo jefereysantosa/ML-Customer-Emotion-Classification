@@ -88,6 +88,7 @@ Salin `.env.example` menjadi `.env` bila perlu mengubah MLflow Tracking URI loka
 2. Simpan berkas sebagai `data/raw/PRDECT-ID Dataset.csv`.
 3. Periksa atribusi, lisensi CC BY 4.0, dan 11 nama kolom berdasarkan [panduan dataset](docs/DATASET.md).
 4. Jangan mengunggah CSV mentah atau data hasil pembersihan ke Git.
+5. Untuk penggunaan data pada training, ikuti [kontrak data modeling](docs/MODELING_HANDOFF.md).
 
 ## Menjalankan audit dan preprocessing
 
