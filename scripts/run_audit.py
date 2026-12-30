@@ -22,7 +22,9 @@ def main() -> None:
     validate_dataset(frame, config)
     file_metadata = inspect_dataset_file(dataset_path)
     report = build_audit_report(frame, file_metadata=file_metadata)
-    write_audit_report(report, "artifacts/audit")
+    output_dir = Path(config["audit"]["output_dir"])
+    write_audit_report(report, output_dir)
+    print(f"Audit selesai untuk {len(frame)} observasi. Artefak: {output_dir}")
 
 
 if __name__ == "__main__":

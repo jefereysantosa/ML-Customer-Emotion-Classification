@@ -30,6 +30,8 @@ class AuditPipelineTest(unittest.TestCase):
             config = load_config(root / "configs" / "config.yaml")
             config["dataset"]["raw_path"] = str(dataset_path)
             config["dataset"]["expected_rows"] = len(frame)
+            output_dir = workspace / "configured_audit"
+            config["audit"]["output_dir"] = str(output_dir)
             config_path = workspace / "config.yaml"
             config_path.write_text(
                 yaml.safe_dump(config, sort_keys=False, allow_unicode=True),
@@ -51,7 +53,6 @@ class AuditPipelineTest(unittest.TestCase):
             )
 
             self.assertEqual(result.returncode, 0, result.stderr)
-            output_dir = workspace / "artifacts" / "audit"
             report_path = output_dir / "audit_report.json"
             self.assertTrue((output_dir / "structural_audit.csv").is_file())
             self.assertTrue((output_dir / "numeric_range_audit.csv").is_file())

@@ -36,6 +36,9 @@ dataset:
     - Fear
     - Sadness
 
+audit:
+  output_dir: artifacts/audit
+
 preprocessing:
   common:
     unicode_form: NFKC
